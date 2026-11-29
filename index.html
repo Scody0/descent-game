@@ -60,7 +60,7 @@ try {
 }
 const $=id=>document.getElementById(id);
 let scene,camera,renderer,clock,player;
-let colliders=[],walkables=[],skyLights=[],winVolume;
+let colliders=[],walkables=[],ramps=[],skyLights=[],winVolume;
 let velocity=new THREE.Vector3();
 let yaw=Math.PI,pitch=-0.12,onGround=false,paused=true,dead=false,won=false;
 let keys={},dashCooldown=0,dashTime=0,shake=0,shakeT=0,slideTimer=0;
@@ -92,7 +92,7 @@ function showStartupError(error){
 function init(){
   scene=new THREE.Scene();
   scene.background=new THREE.Color(0x0a0f11);
-  scene.fog=new THREE.FogExp2(0x0c1113,.016);
+  scene.fog=new THREE.FogExp2(0x11191b,.009);
 
   camera=new THREE.PerspectiveCamera(78,innerWidth/innerHeight,.1,300);
   renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
@@ -100,13 +100,13 @@ function init(){
   renderer.setPixelRatio(Math.min(devicePixelRatio,1.75));
   renderer.outputColorSpace=THREE.SRGBColorSpace;
   renderer.toneMapping=THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure=1.28;
+  renderer.toneMappingExposure=1.08;
   renderer.shadowMap.enabled=true;
   renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   document.body.appendChild(renderer.domElement);
 
-  scene.add(new THREE.HemisphereLight(0x7ca49d,0x080909,.55));
-  const sun=new THREE.DirectionalLight(0xdde8df,1.45);
+  scene.add(new THREE.HemisphereLight(0x9ebbb8,0x171b1c,.42));
+  const sun=new THREE.DirectionalLight(0xd9e5e2,1.12);
   sun.position.set(-24,42,-10);
   sun.castShadow=true;
   sun.shadow.mapSize.set(2048,2048);
@@ -115,7 +115,7 @@ function init(){
   sun.shadow.camera.near=1; sun.shadow.camera.far=112;
   sun.shadow.bias=-0.0002;
   sun.shadow.normalBias=0.022;
-  sun.shadow.radius=4;
+  sun.shadow.radius=2;
   sun.shadow.camera.updateProjectionMatrix();
   scene.add(sun);
 
@@ -159,12 +159,12 @@ function addGlowPanel({x,y,z,w=4,h=.22,d=4,color=0xe7f0e6,intensity=18,dist=40})
   const panel=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshBasicMaterial({color}));
   panel.position.set(x,y,z); scene.add(panel);
 
-  const fill=new THREE.PointLight(color,intensity*.28,dist,2);
+  const fill=new THREE.PointLight(color,intensity*.12,dist*.82,2);
   fill.position.set(x,y-1,z); scene.add(fill); skyLights.push(fill);
 
-  const spot=new THREE.SpotLight(color,intensity*1.35,dist*1.25,Math.PI/5,.78,2);
+  const spot=new THREE.SpotLight(color,intensity*.78,dist*1.1,Math.PI/6,.72,2);
   spot.position.set(x,y-.25,z);
-  spot.target.position.set(x,y-18,z);
+  spot.target.position.set(x,y-22,z);
   spot.castShadow=shadowSpotCount<2;
   if(spot.castShadow){
     shadowSpotCount++;
@@ -185,13 +185,13 @@ function addGlowPanel({x,y,z,w=4,h=.22,d=4,color=0xe7f0e6,intensity=18,dist=40})
       vertexShader:`varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
       fragmentShader:`uniform vec3 uColor; uniform float uTime; varying vec2 vUv;
         void main(){
-          float radial=.42+.58*sin(vUv.x*3.14159265);
-          float ends=smoothstep(0.0,.12,vUv.y)*(1.0-smoothstep(.72,1.0,vUv.y));
-          float noise=.82+.18*sin(vUv.x*41.0+uTime*.23)*sin(vUv.y*29.0-uTime*.31);
-          float alpha=radial*ends*noise*.115;
+          float fadeIn=smoothstep(0.0,.16,vUv.y);
+          float fadeOut=1.0-smoothstep(.72,1.0,vUv.y);
+          float softPulse=.96+.04*sin(uTime*.35+vUv.x*6.28318);
+          float alpha=fadeIn*fadeOut*softPulse*.052;
           gl_FragColor=vec4(uColor,alpha);
         }`,
-      transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending
+      transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.NormalBlending
     })
   );
   beam.position.set(x,y-beamHeight*.5-.3,z);
@@ -202,17 +202,37 @@ function addGlowPanel({x,y,z,w=4,h=.22,d=4,color=0xe7f0e6,intensity=18,dist=40})
 }
 function addRamp({x,y,z,w,h,d,axis='z',mat=MAT.mid}){
   const geo=new THREE.BoxGeometry(w,h,d);
-  if(axis==='z') geo.translate(0,h/2-d*0,0);
   const mesh=new THREE.Mesh(geo,mat);
   mesh.position.set(x,y,z);
-  mesh.castShadow=true;mesh.receiveShadow=true;
-  if(axis==='z') mesh.rotation.x=-Math.atan2(h,d);
-  else mesh.rotation.z=Math.atan2(h,w);
+  mesh.castShadow=true;
+  mesh.receiveShadow=true;
+  const angle=axis==='z'?-Math.atan2(h,d):Math.atan2(h,w);
+  if(axis==='z') mesh.rotation.x=angle;
+  else mesh.rotation.z=angle;
   scene.add(mesh);
   mesh.updateMatrixWorld(true);
-  mesh.userData.box=new THREE.Box3().setFromObject(mesh);
-  colliders.push(mesh); walkables.push(mesh);
+  // Keep true oriented dimensions. Never use a rotated ramp's world AABB as a wall.
+  mesh.userData.ramp={axis,w,h,d,angle};
+  ramps.push(mesh);
   return mesh;
+}
+
+function getRampTopAt(mesh,x,z){
+  const r=mesh.userData.ramp;
+  if(!r) return null;
+  const s=Math.sin(r.angle), co=Math.cos(r.angle);
+  let localX=x-mesh.position.x;
+  let localZ=z-mesh.position.z;
+  let topY;
+  if(r.axis==='z'){
+    localZ=(z-mesh.position.z-s*(r.h*.5))/co;
+    topY=mesh.position.y+co*(r.h*.5)-s*localZ;
+  }else{
+    localX=(x-mesh.position.x+s*(r.h*.5))/co;
+    topY=mesh.position.y+s*localX+co*(r.h*.5);
+  }
+  if(Math.abs(localX)>r.w*.5+.04 || Math.abs(localZ)>r.d*.5+.04) return null;
+  return topY;
 }
 function addColumn(x,y,z,w,h,d,mat=MAT.mid){ return addBox({x,y:y+h/2,z,w,h,d,mat,walkable:false}); }
 
@@ -294,7 +314,7 @@ function buildLevel(){
   }
   // Soft wall washers in the atrium and final hall; all fixtures are attached to architecture.
   for(const [x,y,z,power,range] of [[-14,7,-4,11,28],[14,7,-4,11,28],[-12,-5,58,9,24],[12,-5,58,9,24],[-14,4,96,13,32],[14,4,96,13,32]]){
-    const wash=new THREE.PointLight(0xaac9c0,power,range,2);
+    const wash=new THREE.PointLight(0x9ebdb8,power*.42,range*.88,2);
     wash.position.set(x,y,z); scene.add(wash); skyLights.push(wash);
   }
 
@@ -469,7 +489,17 @@ function resolveVertical(oldY,newY){
       const top=b.max.y;
       if(oldY>=top-.08 && newY<=top+.04 && top>landing) landing=top;
     }
-    if(landing>-Infinity){player.position.y=landing;velocity.y=0;onGround=true;return;}
+    for(const ramp of ramps){
+      const top=getRampTopAt(ramp,x,z);
+      if(top===null) continue;
+      if(oldY>=top-.12 && newY<=top+.05 && top>landing) landing=top;
+    }
+    if(landing>-Infinity){
+      player.position.y=landing;
+      velocity.y=0;
+      onGround=true;
+      return;
+    }
     onGround=false;
   }else{
     for(const mesh of colliders){
