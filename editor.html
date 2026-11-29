@@ -162,7 +162,7 @@ makeConcreteTexture();
 const entities=new Map();let selected=null,spawn={position:{x:0,y:1,z:0},rotation:0},spawnHelper=null,idCounter=1;
 const level={version:1,name:'Untitled Descent Level',author:'Level Designer',objects:[],lights:[],triggers:[],spawn:spawn,environment:{fogColor:'#101719',fogDensity:.009,ambient:.45}};
 const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2();
-const transform=new TransformControls(camera,renderer.domElement);scene.add(transform.getHelper());
+const transform=new TransformControls(camera,renderer.domElement);scene.add(transform);
 transform.addEventListener('dragging-changed',e=>orbit.enabled=!e.value);
 transform.addEventListener('objectChange',()=>{if(selected)syncEntityFromMesh(selected);});
 const matColors={concrete:'#78827f',dark:'#333d3c',metal:'#687777',paint:'#9aaba4',emissive:'#d4e8dd'};
