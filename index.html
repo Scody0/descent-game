@@ -501,16 +501,13 @@ function update(dt){
 
   const sprint=!!(keys.ControlLeft||keys.ControlRight);
   const sliding=!!(keys.ShiftLeft||keys.ShiftRight);
-  const accel=onGround?(sliding?13:(sprint?28:21)):7.5;
+  const accel=onGround?(sliding?11:(sprint?34:25)):12;
   velocity.x+=input.x*accel*dt;
   velocity.z+=input.z*accel*dt;
-  const friction=onGround?(sliding?0.985:0.86):0.995;
+  const friction=onGround?(sliding?0.992:0.91):0.997;
   const drag=Math.pow(friction,dt*60);
   velocity.x*=drag; velocity.z*=drag;
 
-  const maxSpeed=sprint?20:sliding?17:12;
-  const horizontalSpeed=Math.hypot(velocity.x,velocity.z);
-  if(onGround && horizontalSpeed>maxSpeed){velocity.x*=maxSpeed/horizontalSpeed;velocity.z*=maxSpeed/horizontalSpeed;}
 
   if(onGround && keys.Space){velocity.y=9.2;onGround=false;keys.Space=false;shake=Math.max(shake,.12);}
   velocity.y-=24*dt;
@@ -545,6 +542,7 @@ function update(dt){
 function animate(){
   requestAnimationFrame(animate);
   const dt=Math.min(.025,clock.getDelta());
+  for(const timeUniform of volumetricBeams) timeUniform.value=clock.elapsedTime;
   update(dt);
   renderer.render(scene,camera);
 }
