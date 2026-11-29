@@ -46,7 +46,18 @@ button:hover{background:#b8cdc7}
 <div id="hud"><div class="chip">DESCENT / BRUTALIST</div><div id="status"></div></div>
 <div id="cross"></div><div id="fade"></div><button id="pauseQuick" aria-label="Пауза">Ⅱ</button><div id="mobileTip">СТИК — ДВИЖЕНИЕ · СВОБОДНАЯ ПРАВАЯ ЧАСТЬ — ОБЗОР</div><div id="touchUI"><div id="touchLook"></div><div id="stickZone"><div id="stickBase"></div><div id="stickKnob"></div></div><div id="actionPad"><button id="jumpBtn">JUMP</button><button id="dashBtn">DASH</button><button id="slideBtn">SLIDE</button><button id="sprintBtn">RUN</button></div></div>
 <script type="module">
-import * as THREE from 'three';
+let THREE;
+try {
+  THREE = await import('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js');
+} catch (firstError) {
+  try {
+    THREE = await import('https://unpkg.com/three@0.160.0/build/three.module.js');
+  } catch (secondError) {
+    const panel = document.querySelector('#overlay .panel');
+    if (panel) panel.innerHTML = '<div class="sub">Startup error</div><h1>DESCENT</h1><p>Не удалось загрузить графическую библиотеку Three.js. Проверь подключение к интернету и обнови страницу.</p>';
+    throw secondError;
+  }
+}
 const $=id=>document.getElementById(id);
 let scene,camera,renderer,clock,player;
 let colliders=[],walkables=[],skyLights=[],winVolume;
@@ -55,12 +66,32 @@ let yaw=Math.PI,pitch=-0.12,onGround=false,paused=true,dead=false,won=false;
 let keys={},dashCooldown=0,dashTime=0,shake=0,shakeT=0,slideTimer=0;
 const playerRadius=.38,playerHeight=1.72;
 const mouseSensitivity=.0022;
-const playerSpawn=new THREE.Vector3(0,1.08,-80);
+const playerSpawn=new THREE.Vector3(0,1.08,-89);
 const isTouchDevice=matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
 let touchMove={x:0,y:0}, touchLookId=null, stickPointerId=null, lookLastX=0, lookLastY=0;
 if(isTouchDevice) document.body.classList.add('mobile');
 
-init();
+try {
+  init();
+} catch (error) {
+  showStartupError(error);
+}
+
+function showStartupError(error){
+  console.error('DESCENT startup error:', error);
+  const overlay=$('overlay');
+  if(!overlay) return;
+  overlay.classList.remove('hidden');
+  const panel=overlay.querySelector('.panel');
+  if(panel){
+    panel.innerHTML='';
+    const sub=document.createElement('div'); sub.className='sub'; sub.textContent='Startup error';
+    const title=document.createElement('h1'); title.textContent='DESCENT';
+    const message=document.createElement('p'); message.textContent='Не удалось инициализировать игру. Обнови страницу; если ошибка повторится, пришли скриншот консоли браузера.';
+    const details=document.createElement('p'); details.style.fontSize='11px'; details.style.opacity='.65'; details.textContent=String(error?.message||error||'Unknown error');
+    panel.append(sub,title,message,details);
+  }
+}
 
 function init(){
   scene=new THREE.Scene();
@@ -151,7 +182,8 @@ function buildLevel(){
 
   // Start terrace A
   addBox({x:0,y:0,z:-80,w:24,h:2,d:30,mat:MAT.dark});
-  addBox({x:0,y:5,z:-80,w:24,h:8,d:2,mat:MAT.mid,walkable:false});
+  // Rear wall sits behind the spawn; the forward view stays open toward the route.
+  addBox({x:0,y:5,z:-94,w:24,h:8,d:2,mat:MAT.mid,walkable:false});
   addColumn(-11,1,-67,2,12,2,MAT.mid); addColumn(11,1,-67,2,12,2,MAT.mid);
   addGlowPanel({x:0,y:12,z:-80,w:10,d:10,color:0xe8efe5,intensity:16,dist:34});
 
@@ -248,8 +280,19 @@ function addEvents(){
   renderer.domElement.addEventListener('click',()=>{
     if(!isTouchDevice && !paused && !dead && !won && document.pointerLockElement!==renderer.domElement) renderer.domElement.requestPointerLock?.();
   });
+  let hadPointerLock=false;
   document.addEventListener('pointerlockchange',()=>{
-    if(!isTouchDevice && !paused && !dead && !won && document.pointerLockElement!==renderer.domElement) pauseGame();
+    const locked=document.pointerLockElement===renderer.domElement;
+    if(locked){ hadPointerLock=true; return; }
+    // Only pause when an already-active pointer lock is lost, not when the first request is denied.
+    if(hadPointerLock && !isTouchDevice && !paused && !dead && !won){
+      hadPointerLock=false;
+      pauseGame();
+    }
+  });
+  document.addEventListener('pointerlockerror',()=>{
+    // Pointer lock is optional: keyboard movement remains available without it.
+    console.warn('Pointer lock unavailable; continuing without mouse capture.');
   });
   if(isTouchDevice){
     const touchLook=$('touchLook');
@@ -300,17 +343,31 @@ function addEvents(){
     $('jumpBtn').addEventListener('pointercancel',()=>keys.Space=false);
     $('dashBtn').addEventListener('pointerdown',e=>{e.preventDefault();tryDash();});
   }
-  $('startBtn').onclick=()=>startGame();
-  $('resumeBtn').onclick=()=>resumeGame();
+  $('startBtn').addEventListener('click',startGame);
+  $('resumeBtn').addEventListener('click',resumeGame);
   $('retryBtn').onclick=()=>restart();
   $('againBtn').onclick=()=>restart();
   $('pauseQuick').onclick=()=>togglePause();
 }
 
-function startGame(){ $('overlay').classList.add('hidden'); restart(); }
+function startGame(){
+  if(!renderer || !player || !clock){ showStartupError(new Error('Game engine is not ready')); return; }
+  $('overlay').classList.add('hidden');
+  $('pause').classList.add('hidden');
+  dead=false; won=false; paused=false;
+  $('dead').classList.add('hidden'); $('win').classList.add('hidden');
+  resetPlayer();
+  clock.getDelta();
+  if(!isTouchDevice){
+    try {
+      const request=renderer.domElement.requestPointerLock?.();
+      if(request && typeof request.catch==='function') request.catch(()=>{});
+    } catch(error) { console.warn('Pointer lock request failed:',error); }
+  }
+}
 function restart(){ dead=false; won=false; $('dead').classList.add('hidden'); $('win').classList.add('hidden'); resetPlayer(); resumeGame(); }
 function pauseGame(){ if(dead||won) return; paused=true; $('pause').classList.remove('hidden'); if(!isTouchDevice) document.exitPointerLock?.(); }
-function resumeGame(){ paused=false; $('pause').classList.add('hidden'); if(!isTouchDevice) renderer.domElement.requestPointerLock?.(); clock.getDelta(); }
+function resumeGame(){ paused=false; $('pause').classList.add('hidden'); if(!isTouchDevice){ try { const request=renderer.domElement.requestPointerLock?.(); if(request && typeof request.catch==='function') request.catch(()=>{}); } catch(error) { console.warn('Pointer lock request failed:',error); } } clock.getDelta(); }
 function togglePause(){ paused ? resumeGame() : pauseGame(); }
 function resetPlayer(){ player.position.copy(playerSpawn); velocity.set(0,0,0); yaw=Math.PI; pitch=-0.08; onGround=false; dashCooldown=0; dashTime=0; shake=0; slideTimer=0; touchMove.x=0; touchMove.y=0; $('fade').style.opacity='0'; }
 function tryDash(){ if(paused||dead||won||dashCooldown>0) return; const dir=getWishDir(true); velocity.addScaledVector(dir,18); if(onGround) velocity.y+=1.8; dashCooldown=.65; dashTime=.18; shake=Math.max(shake,.35); }
