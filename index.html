@@ -23,6 +23,8 @@ button:hover{background:#b8cdc7}
 #pauseQuick{position:fixed;right:max(14px,env(safe-area-inset-right));top:max(14px,env(safe-area-inset-top));z-index:7;width:42px;height:42px;padding:0;border-radius:12px;background:rgba(10,14,16,.45);border:1px solid rgba(255,255,255,.2);color:#eef4f1;backdrop-filter:blur(10px);display:none}
 .mobile #pauseQuick{display:block}
 #cross{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:4px;height:4px;border:1px solid rgba(255,255,255,.65);border-radius:50%;z-index:5;pointer-events:none}
+#triggerNotice{position:fixed;left:50%;top:18%;transform:translateX(-50%);z-index:8;padding:10px 16px;background:rgba(12,19,19,.86);border:1px solid rgba(190,220,207,.35);color:#e8f2ed;font:12px monospace;letter-spacing:.08em;opacity:0;transition:opacity .25s;pointer-events:none}
+#triggerNotice.visible{opacity:1}
 #fade{position:fixed;inset:0;background:#0a0b0d;opacity:0;pointer-events:none;z-index:4;transition:opacity .25s linear}
 #touchUI{position:fixed;inset:0;z-index:6;pointer-events:none;display:none}
 #touchLook{position:absolute;inset:0;pointer-events:auto;background:transparent}
@@ -46,7 +48,7 @@ button:hover{background:#b8cdc7}
 <div id="pause" class="hidden"><div class="panel"><div class="sub">Pause</div><h1 style="font-size:48px">ПАУЗА</h1><p>Нажми продолжить, чтобы вернуться в комплекс.</p><button id="resumeBtn">ПРОДОЛЖИТЬ</button></div></div>
 <div id="win" class="hidden"><div class="panel"><div class="sub">Route complete</div><h1 style="font-size:48px">ФИНИШ</h1><p>Ты добрался до светового зала в конце комплекса.</p><button id="againBtn">ЕЩЁ РАЗ</button></div></div>
 <div id="dead" class="hidden"><div class="panel"><div class="sub">Void</div><h1 style="font-size:48px">ПАДЕНИЕ</h1><p>Ты сорвался в бездну за пределами уровня.</p><button id="retryBtn">ЗАНОВО</button></div></div>
-<div id="hud"><div class="chip">DESCENT / BRUTALIST</div><div id="status"></div></div>
+<div id="hud"><div class="chip">DESCENT / BRUTALIST</div><div id="status"></div></div><div id="triggerNotice"></div>
 <div id="cross"></div><div id="fade"></div><button id="pauseQuick" aria-label="Пауза">Ⅱ</button><div id="mobileTip">СТИК — ДВИЖЕНИЕ · СВОБОДНАЯ ПРАВАЯ ЧАСТЬ — ОБЗОР</div><div id="touchUI"><div id="touchLook"></div><div id="stickZone"><div id="stickBase"></div><div id="stickKnob"></div></div><div id="actionPad"><button id="jumpBtn">JUMP</button><button id="dashBtn">DASH</button><button id="slideBtn">SLIDE</button><button id="sprintBtn">RUN</button></div></div>
 <script type="module">
 let THREE;
@@ -315,7 +317,7 @@ function buildJSONLevel(data){
   const env=data.environment||{};
   if(env.fogColor){scene.fog.color.set(env.fogColor);scene.background.set(env.fogColor);}
   if(Number.isFinite(env.fogDensity))scene.fog.density=env.fogDensity;
-  if(Number.isFinite(env.ambient))scene.add(new THREE.HemisphereLight(0x9dbab4,0x151a1b,env.ambient));
+  if(Number.isFinite(env.ambient))scene.children.filter(o=>o.isHemisphereLight).forEach(o=>o.intensity=env.ambient);
   const materials={};
   const makeLevelMat=o=>{
     const key=[o.material,o.color,o.roughness,o.metalness].join('|');
@@ -699,7 +701,17 @@ function update(dt){
     if(!trigger.box.containsPoint(player.position)) continue;
     if(trigger.type==='finish'){won=true;paused=true;$('win').classList.remove('hidden');if(!isTouchDevice)document.exitPointerLock?.();return;}
     if(trigger.type==='death'){dead=true;paused=true;$('dead').classList.remove('hidden');if(!isTouchDevice)document.exitPointerLock?.();return;}
-    if(trigger.type==='checkpoint'){playerSpawn.copy(trigger.spawn||player.position);trigger.box.makeEmpty();}
+    if(trigger.type==='checkpoint'){playerSpawn.copy(player.position);playerSpawnYaw=yaw;trigger.box.makeEmpty();}
+    if(trigger.type==='message'){
+      const notice=$('triggerNotice');notice.textContent=trigger.value||'CHECKPOINT';notice.classList.add('visible');
+      clearTimeout(notice._hideTimer);notice._hideTimer=setTimeout(()=>notice.classList.remove('visible'),2800);
+      trigger.box.makeEmpty();
+    }
+    if(trigger.type==='teleport'){
+      const target=String(trigger.value||'').split(/[\\s,;]+/).map(Number);
+      if(target.length>=3&&target.slice(0,3).every(Number.isFinite)){player.position.set(target[0],target[1],target[2]);velocity.set(0,0,0);onGround=false;}
+      trigger.box.makeEmpty();
+    }
   }
 
   const speed=Math.hypot(velocity.x,velocity.z)*3.6;
