@@ -20,7 +20,8 @@
 import * as THREE from 'three';
 const $=id=>document.getElementById(id);
 let scene,camera,renderer,clock,terrain,player,velocity=new THREE.Vector3(),yaw=0,pitch=-.18,onGround=false,dead=false,won=false,paused=false,sliding=false,dashTime=0,dashCooldown=0,jumpHold=false,keys={},gray=0,audio=null,hp=100,damageFlash=0,lastDamageAt=-99,touchMove={x:0,y:0},touchLook=null,renderTarget,postScene,postCamera,postMaterial;
-const WORLD=500,HEIGHT=145;let iceZones=[];
+const WORLD=500,HEIGHT=145;let iceZones=[];const groundRay=new THREE.Raycaster();
+function surfaceAt(x,z){if(!terrain)return heightAt(x,z);groundRay.set(new THREE.Vector3(x,HEIGHT+110,z),new THREE.Vector3(0,-1,0));const hit=groundRay.intersectObject(terrain,false)[0];return hit?hit.point.y:heightAt(x,z)}
 function heightAt(x,z){
  const progress=THREE.MathUtils.clamp((z+WORLD*.44)/(WORLD*.88),0,1);
  const ridge=Math.sin(x*.021+Math.sin(z*.014)*1.3)*13+Math.sin(z*.031)*7;
@@ -74,7 +75,7 @@ function init(){
  $('start').onclick=()=>{initAudio();$('menu').style.display='none';$('hud').style.display='block';renderer.domElement.requestPointerLock?.()};$('retry').onclick=()=>{reset();$('dead').style.display='none';$('hud').style.display='block';renderer.domElement.requestPointerLock?.()};$('again').onclick=()=>{reset();$('win').style.display='none';$('hud').style.display='block';renderer.domElement.requestPointerLock?.()};$('resume').onclick=()=>{paused=false;$('pause').style.display='none';renderer.domElement.requestPointerLock?.()};
  $('loading').remove();animate();
 }
-function reset(){player.position.set(0,heightAt(0,-205)+2,-205);velocity.set(0,0,0);yaw=Math.PI;pitch=-.25;dead=won=paused=false;gray=0;hp=100;damageFlash=0;lastDamageAt=-99;dashTime=0;dashCooldown=0;camera.position.set(0,0,0);camera.rotation.set(0,0,0);$('healthfill').style.width='100%';$('fade').style.opacity='0';}
+function reset(){const startZ=-195;player.position.set(0,surfaceAt(0,startZ)+2.5,startZ);velocity.set(0,0,0);yaw=Math.PI;pitch=-.38;dead=won=paused=false;gray=0;hp=100;damageFlash=0;lastDamageAt=-99;dashTime=0;dashCooldown=0;camera.position.set(0,0,0);camera.rotation.set(0,0,0);$('healthfill').style.width='100%';$('fade').style.opacity='0';}
 function initAudio(){if(audio){audio.resume?.();return;}try{audio=new (window.AudioContext||window.webkitAudioContext)()}catch(e){audio=null}}
 function sound(freq=180,dur=.12,type='sine',vol=.025){if(!audio)return;const o=audio.createOscillator(),g=audio.createGain();o.type=type;o.frequency.setValueAtTime(freq,audio.currentTime);g.gain.setValueAtTime(vol,audio.currentTime);g.gain.exponentialRampToValueAtTime(.0001,audio.currentTime+dur);o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+dur)}
 function dash(){if(dead||won||paused||dashCooldown>0)return;let d=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));if(keys.KeyS||touchMove.y>.25)d.negate();if(keys.KeyA||touchMove.x<-.25)d.set(-Math.cos(yaw),0,Math.sin(yaw));if(keys.KeyD||touchMove.x>.25)d.set(Math.cos(yaw),0,-Math.sin(yaw));if(d.lengthSq()<.1)d.set(-Math.sin(yaw),0,-Math.cos(yaw));d.normalize();velocity.addScaledVector(d,sliding?23:19);velocity.y+=onGround?1.5:0;dashTime=.32;dashCooldown=1.05;sound(125,.12,'triangle',.025);$('toast').textContent='DASH';setTimeout(()=>$('toast').textContent='',350)}
@@ -82,8 +83,8 @@ function pauseGame(){paused=true;$('pause').style.display='grid';document.exitPo
 function kill(){if(dead)return;dead=true;sound(65,.7,'triangle',.12);$('dead').style.display='grid';document.exitPointerLock?.()}
 function update(dt){
  if(dead||won||paused)return;dashCooldown=Math.max(0,dashCooldown-dt);
- const x=player.position.x,z=player.position.z,slope=heightAt(x,z-1)-heightAt(x,z+1),steep=Math.abs(slope)>.72;
- sliding=!!keys.ShiftLeft||!!keys.ShiftRight||!!keys.TouchSlide||(steep&&Math.hypot(velocity.x,velocity.z)>8);
+ const x=player.position.x,z=player.position.z,slope=surfaceAt(x,z-1)-surfaceAt(x,z+1),steep=Math.abs(slope)>.72,onIce=iceZones.some(p=>Math.hypot(x-p.x,z-p.z)<p.r);
+ sliding=!!keys.ShiftLeft||!!keys.ShiftRight||!!keys.TouchSlide||onIce||(steep&&Math.hypot(velocity.x,velocity.z)>8);
  const forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)),right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw)),wish=new THREE.Vector3();
  const ax=(keys.KeyD?1:0)-(keys.KeyA?1:0)+touchMove.x,ay=(keys.KeyS?1:0)-(keys.KeyW?1:0)+touchMove.y;
  wish.addScaledVector(right,ax).addScaledVector(forward,-ay);if(wish.lengthSq()>1)wish.normalize();
@@ -96,7 +97,7 @@ function update(dt){
  if(jumpHold&&onGround){velocity.y=sliding?13:15.5;onGround=false;jumpHold=false;sound(235,.09,'sine',.018)}
  if(dashTime>0)dashTime=Math.max(0,dashTime-dt);
  velocity.y-=25*dt;player.position.addScaledVector(velocity,dt);
- const ground=heightAt(player.position.x,player.position.z)+1.7;
+ const ground=surfaceAt(player.position.x,player.position.z)+1.7;
  if(player.position.y<=ground){
   if(!onGround&&velocity.y< -13){const impact=-velocity.y;if(impact>14){const damage=Math.min(72,(impact-13)*4.1);hp=Math.max(0,hp-damage);gray=Math.max(gray,Math.min(.68,damage/115));damageFlash=.22;lastDamageAt=clock.elapsedTime;sound(90,.18,'triangle',.035);if(hp<=0){kill();return}}else sound(115,.09,'sine',.012)}
   player.position.y=ground;velocity.y=0;onGround=true;
