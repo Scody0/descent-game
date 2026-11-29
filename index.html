@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>DESCENT — Mountain Run</title>
 <style>
-:root{color-scheme:dark}*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101716;font-family:Arial,Helvetica,sans-serif;color:#eee}canvas{display:block;touch-action:none}#touch-ui{display:none;position:fixed;inset:0;z-index:4;pointer-events:none}#stick-zone{position:absolute;left:22px;bottom:28px;width:142px;height:142px;border:2px solid #ffffff55;border-radius:50%;background:#10171655;pointer-events:auto;touch-action:none}#stick{position:absolute;left:44px;top:44px;width:50px;height:50px;border-radius:50%;background:#d8e2d5aa;border:1px solid #fff}#touch-buttons{position:absolute;right:20px;bottom:25px;display:grid;grid-template-columns:repeat(2,70px);gap:12px;pointer-events:auto}#touch-buttons button{width:70px;height:70px;margin:0;padding:4px;border-radius:50%;font-size:10px;letter-spacing:.04em;background:#26332ecc;color:white;border:1px solid #ffffff99;touch-action:none}#healthbar{display:inline-block;width:90px;height:5px;background:#555;vertical-align:middle;margin-left:5px}#healthfill{display:block;height:100%;width:100%;background:#d3dfc9}@media(pointer:coarse),(hover:none){#touch-ui{display:block}#hint{bottom:180px;font-size:10px}#stats{font-size:10px;left:12px;top:10px}}#menu,#dead,#win,#pause{position:fixed;inset:0;display:grid;place-items:center;background:rgba(8,14,13,.78);backdrop-filter:blur(5px);z-index:5}.panel{width:min(650px,90vw);padding:34px;border:1px solid #87938a;background:rgba(18,27,24,.92);box-shadow:0 20px 80px #0009}h1{font-size:clamp(48px,10vw,94px);letter-spacing:.22em;margin:0 0 10px;font-weight:800}p{line-height:1.6;color:#c4cec7}.sub{letter-spacing:.22em;text-transform:uppercase;color:#9eafa4;font-size:12px}button{border:1px solid #dce5dc;background:#a9b9aa;color:#111;padding:16px 25px;font-weight:800;letter-spacing:.15em;cursor:pointer;width:100%;margin-top:14px}button:hover{background:#e0e9df}#hud{position:fixed;inset:0;pointer-events:none;z-index:2;display:none;text-shadow:0 2px 5px #000}#stats{position:absolute;left:24px;top:20px;font:12px monospace;line-height:1.8;color:#e3e9e3}#hint{position:absolute;bottom:24px;left:50%;transform:translateX(-50%);font:12px monospace;letter-spacing:.08em;color:#e4e8e2;text-align:center}#cross{position:absolute;left:50%;top:50%;width:5px;height:5px;border:1px solid #fff9;border-radius:50%}#fade{position:fixed;inset:0;background:#777;opacity:0;pointer-events:none;z-index:3}#toast{position:absolute;top:22px;left:50%;transform:translateX(-50%);font:12px monospace;letter-spacing:.2em}#loading{position:fixed;inset:0;display:grid;place-items:center;background:#101716;z-index:10;font:13px monospace;letter-spacing:.2em}
+:root{color-scheme:dark}*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101716;font-family:Arial,Helvetica,sans-serif;color:#eee}canvas{display:block;touch-action:none}#touch-ui{display:none;position:fixed;inset:0;z-index:4;pointer-events:none}#stick-zone{position:absolute;left:22px;bottom:28px;width:142px;height:142px;border:2px solid #ffffff55;border-radius:50%;background:#10171655;pointer-events:auto;touch-action:none}#stick{position:absolute;left:44px;top:44px;width:50px;height:50px;border-radius:50%;background:#d8e2d5aa;border:1px solid #fff}#touch-buttons{position:absolute;right:20px;bottom:25px;display:grid;grid-template-columns:repeat(2,70px);gap:12px;pointer-events:auto}#touch-buttons button{width:70px;height:70px;margin:0;padding:4px;border-radius:50%;font-size:10px;letter-spacing:.04em;background:#26332ecc;color:white;border:1px solid #ffffff99;touch-action:none}#healthbar{display:inline-block;width:90px;height:5px;background:#555;vertical-align:middle;margin-left:5px}#healthfill{display:block;height:100%;width:100%;background:#d3dfc9}@media(pointer:coarse),(hover:none){#touch-ui{display:block}#hint{bottom:180px;font-size:10px}#stats{font-size:10px;left:12px;top:10px}}#menu,#dead,#win,#pause{position:fixed;inset:0;display:grid;place-items:center;background:rgba(8,14,13,.78);backdrop-filter:blur(5px);z-index:5}.panel{width:min(650px,90vw);padding:34px;border:1px solid #87938a;background:rgba(18,27,24,.92);box-shadow:0 20px 80px #0009}h1{font-size:clamp(48px,10vw,94px);letter-spacing:.22em;margin:0 0 10px;font-weight:800}p{line-height:1.6;color:#c4cec7}.sub{letter-spacing:.22em;text-transform:uppercase;color:#9eafa4;font-size:12px}button{border:1px solid #dce5dc;background:#a9b9aa;color:#111;padding:16px 25px;font-weight:800;letter-spacing:.15em;cursor:pointer;width:100%;margin-top:14px}button:hover{background:#e0e9df}#hud{position:fixed;inset:0;pointer-events:none;z-index:2;display:none;text-shadow:0 2px 5px #000}#stats{position:absolute;left:24px;top:20px;font:12px monospace;line-height:1.8;color:#e3e9e3}#hint{position:absolute;bottom:24px;left:50%;transform:translateX(-50%);font:12px monospace;letter-spacing:.08em;color:#e4e8e2;text-align:center}#cross{display:none}#stats,#hint,#toast{display:none!important}#healthbar{display:none}#fade{position:fixed;inset:0;background:#777;opacity:0;pointer-events:none;z-index:3}#toast{position:absolute;top:22px;left:50%;transform:translateX(-50%);font:12px monospace;letter-spacing:.2em}#loading{position:fixed;inset:0;display:grid;place-items:center;background:#101716;z-index:10;font:13px monospace;letter-spacing:.2em}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 </head>
 <body>
 <div id="loading">DESCENT / LOADING WORLD…</div>
-<div id="menu"><div class="panel"><div class="sub">A low-poly mountain survival run</div><h1>DESCENT</h1><p>Ты на вершине. Внизу — безопасная зона. Найди путь через уступы, камни и ледяные склоны. Скорость помогает преодолеть разрывы, но слишком жёсткое приземление смертельно.</p><p><b><b>WASD</b> движение · <b>мышь</b> обзор · <b>Ctrl</b> ускорение · <b>Space</b> прыжок · <b>Shift</b> скольжение · <b>E</b> рывок · <b>Esc</b> пауза</p><button id="start">НАЧАТЬ СПУСК</button><div class="sub" style="margin-top:16px">WebGL · процедурная гора · локальная физика</div></div></div>
-<div id="dead" style="display:none"><div class="panel"><div class="sub">Run failed</div><h1 style="font-size:56px">СОРВАЛСЯ</h1><p>Слишком жёсткое приземление. Гора не прощает ошибок.</p><button id="retry">ПОПРОБОВАТЬ СНОВА</button></div></div>
+<div id="menu"><div class="panel"><div class="sub">A concrete movement study</div><h1>DESCENT</h1><p>Найди собственную линию через бетонный лабиринт.</p><p><b><b>WASD</b> движение · <b>мышь</b> обзор · <b>Ctrl</b> ускорение · <b>Space</b> прыжок · <b>Shift</b> скольжение · <b>E</b> рывок · <b>Esc</b> пауза</p><button id="start">НАЧАТЬ СПУСК</button></div></div>
+<div id="dead" style="display:none"><div class="panel"><div class="sub">FALL INTO THE VOID</div><h1 style="font-size:56px">СОРВАЛСЯ</h1><p>Ты сорвался за пределы комплекса.</p><button id="retry">ПОПРОБОВАТЬ СНОВА</button></div></div>
 <div id="win" style="display:none"><div class="panel"><div class="sub">You made it</div><h1 style="font-size:56px">ДОБРАЛСЯ</h1><p>Ты спустился к подножию горы.</p><button id="again">ЕЩЁ РАЗ</button></div></div>
 <div id="pause" style="display:none"><div class="panel"><div class="sub">Paused</div><h1 style="font-size:56px">ПАУЗА</h1><p>Нажми продолжить, чтобы вернуться к спуску.</p><button id="resume">ПРОДОЛЖИТЬ</button></div></div>
 <div id="hud"><div id="stats">DESCENT / RUN 01<br><span id="speed">SPEED 0</span><br><span id="alt">ALT 0 m</span><br><span id="surface">SURFACE ROCK</span><br>VITALS <span id="healthbar"><span id="healthfill"></span></span></div><div id="cross"></div><div id="toast"></div><div id="hint">WASD — MOVE · CTRL — SPRINT · SPACE — JUMP · SHIFT — SLIDE · E — DASH</div></div><div id="touch-ui"><div id="stick-zone"><div id="stick"></div></div><div id="touch-buttons"><button id="touch-jump">JUMP</button><button id="touch-dash">DASH</button><button id="touch-slide">SLIDE</button><button id="touch-run">SPRINT</button></div></div><div id="fade"></div>
@@ -33,7 +33,7 @@ function heightAt(x,z){
  return Math.max(1,HEIGHT-Math.pow(progress,.82)*HEIGHT+ridge+channels+terraces-canyon+brokenRidges-shoulders);
 }
 function init(){
- scene=new THREE.Scene();scene.background=new THREE.Color(0x777b7b);scene.fog=new THREE.FogExp2(0x777b7b,.0018);
+ scene=new THREE.Scene();scene.background=new THREE.Color(0x182322);scene.fog=new THREE.FogExp2(0x243332,.009);
  camera=new THREE.PerspectiveCamera(76,innerWidth/innerHeight,.1,650);
  renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance'});renderer.setPixelRatio(1);renderer.setSize(innerWidth,innerHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;document.body.appendChild(renderer.domElement);
  renderTarget=new THREE.WebGLRenderTarget(Math.max(320,Math.floor(innerWidth*.62)),Math.max(200,Math.floor(innerHeight*.62)),{minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter,depthBuffer:true});
@@ -44,49 +44,59 @@ function init(){
 #include <tonemapping_fragment>
 #include <colorspace_fragment>}`,toneMapped:false});
  postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),postMaterial));
- scene.add(new THREE.HemisphereLight(0xd2d2cf,0x282a2a,1.35));const sun=new THREE.DirectionalLight(0xe0e0dc,2.0);sun.position.set(-80,130,-40);scene.add(sun);
+ scene.add(new THREE.HemisphereLight(0x9eb8b2,0x111819,1.05));const sun=new THREE.DirectionalLight(0xc9ded4,2.4);sun.position.set(-18,110,-90);scene.add(sun);
  const geo=new THREE.PlaneGeometry(WORLD,WORLD,150,150);geo.rotateX(-Math.PI/2);const p=geo.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i);p.setY(i,heightAt(x,z));}geo.computeVertexNormals();
- const colors=[];for(let i=0;i<p.count;i++){const y=p.getY(i);let c=new THREE.Color(y>85?0xb8b9b5:y>58?0x858783:y>28?0x696b68:0x4c4f4d);const n=.88+Math.random()*.22;c.multiplyScalar(n);colors.push(c.r,c.g,c.b)}geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+ const colors=[];for(let i=0;i<p.count;i++){const y=p.getY(i);let c=new THREE.Color(y>85?0x777f7b:y>58?0x5b6461:y>28?0x424b49:0x303937);const n=.88+Math.random()*.22;c.multiplyScalar(n);colors.push(c.r,c.g,c.b)}geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
  terrain=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:1}));terrain.position.z=0;scene.add(terrain);walkableMeshes=[terrain];
- // BRUTALIST DESCENT: monolithic concrete architecture, stepped plazas and sheer walls.
+ // BRUTALIST MEGASTRUCTURE: narrow monumental corridors, sheer walls and overhead light wells.
  const concrete=[0x777a78,0x8b8d89,0x5d605e,0xa0a09b,0x686b69];
  const matConcrete=concrete.map(color=>new THREE.MeshStandardMaterial({color,roughness:.96,metalness:0,flatShading:true}));
- function block(x,z,w,h,d,materialIndex=0,top=true){
-   const y=surfaceAtBase(x,z)+h*.5;
-   const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),matConcrete[materialIndex%matConcrete.length]);
-   mesh.position.set(x,y,z);scene.add(mesh);
-   wallMeshes.push(mesh);if(top)walkableMeshes.push(mesh);
-   return mesh;
+ const darkConcrete=new THREE.MeshStandardMaterial({color:0x292f30,roughness:.92,flatShading:true});
+ const lightMat=new THREE.MeshBasicMaterial({color:0xd9e2dc});
+ function addBlock(x,y,z,w,h,d,mat=matConcrete[0],walkable=false,wall=true){
+   const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);scene.add(m);
+   if(wall)wallMeshes.push(m);if(walkable)walkableMeshes.push(m);return m;
  }
- function surfaceAtBase(x,z){return heightAt(x,z);}
- // Massive monoliths flank the route, with walkable roofs and terraces.
- const monuments=[
-  [-34,-174,18,34,15,0], [31,-151,13,46,18,2], [-18,-112,28,11,17,1],
-  [43,-83,16,28,13,0], [-48,-47,20,39,16,2], [9,-14,30,9,22,3],
-  [54,24,18,33,17,1], [-29,58,24,18,18,0], [14,94,16,42,14,2],
-  [-57,132,22,30,18,1], [42,169,30,14,20,3]
- ];
- for(const [x,z,w,h,d,m] of monuments)block(x,z,w,h,d,m);
- // Tall blade walls create parkour corridors; some have offset ledges to wall-run between.
- for(let i=0;i<13;i++){
-   const z=-180+i*29,side=i%2===0?-1:1,x=side*(24+(i%3)*8),y=heightAt(x,z);
-   const wall=new THREE.Mesh(new THREE.BoxGeometry(2.4,15+(i%4)*4,20),matConcrete[(i+1)%5]);
-   wall.position.set(x,y+8,z);wall.rotation.y=(i%2?-.12:.12);scene.add(wall);wallMeshes.push(wall);
-   const ledge=new THREE.Mesh(new THREE.BoxGeometry(12,2.2,7),matConcrete[(i+2)%5]);
-   ledge.position.set(-side*9,y+5+(i%3)*2,z+8);scene.add(ledge);wallMeshes.push(ledge);walkableMeshes.push(ledge);
+ const corridorZ=[-174,-104,-30,46,120,190];
+ for(let i=0;i<corridorZ.length;i++){
+   const z=corridorZ[i],cx=Math.sin(i*1.37)*9,width=15+(i%3)*2;
+   const floorY=heightAt(cx,z)+1.0;
+   addBlock(cx,floorY-1.1,z,width,2.2,56,matConcrete[(i+1)%5],true,false);
+   for(const side of [-1,1]){
+     const x=cx+side*(width*.5+1.2);
+     addBlock(x,floorY+15,z,2.4,30,58,matConcrete[(i+side+5)%5],false,true);
+     for(let rib=0;rib<7;rib++)addBlock(x-side*1.45,floorY+15,z-26+rib*8,.65,30,1.2,darkConcrete,false,false);
+     for(let k=0;k<3;k++)addBlock(cx+side*(width*.5-1.0),floorY+4+k*3,z-18+k*18,4,1.5,8,matConcrete[(i+k+2)%5],true,true);
+   }
+   if(i%2===0){
+     addBlock(cx,floorY+31,z,width+4,2,7,darkConcrete,false,false);
+     addBlock(cx,floorY+32.1,z,width*.48,.18,5,lightMat,false,false);
+   }
+   if(i%2===1){
+     addBlock(cx-13,floorY+11,z+31,2,22,18,matConcrete[2],false,true);
+     addBlock(cx+13,floorY+11,z+31,2,22,18,matConcrete[2],false,true);
+     addBlock(cx,floorY+22,z+31,28,2,18,matConcrete[1],false,true);
+   }
  }
- // Stepped concrete bridges and suspended platforms.
- for(let i=0;i<10;i++){
-   const z=-160+i*34,x=Math.sin(i*1.7)*30,y=heightAt(x,z)+7+(i%3)*3;
-   const platform=new THREE.Mesh(new THREE.BoxGeometry(15+(i%2)*5,2.4,9),matConcrete[i%5]);
-   platform.position.set(x,y,z);platform.rotation.y=(i%2)*.18;scene.add(platform);walkableMeshes.push(platform);wallMeshes.push(platform);
-   if(i===2||i===6||i===9)bouncePads.push({x,z,y:y+1.2,w:15,d:9});
+ for(let i=0;i<18;i++){
+   const z=-190+i*21,x=Math.sin(i*2.1)*28,y=heightAt(x,z),w=4+Math.random()*8,h=13+Math.random()*29,d=4+Math.random()*9;
+   addBlock(x,y+h*.5,z,w,h,d,matConcrete[i%5],false,true);
  }
- // Brutalist pylons, broken lintels and isolated blocks silhouette the skyline.
- for(let i=0;i<24;i++){
-   const x=(Math.random()-.5)*190,z=-205+Math.random()*400,y=heightAt(x,z),w=3+Math.random()*7,h=10+Math.random()*35,d=3+Math.random()*8;
-   const p=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),matConcrete[i%5]);p.position.set(x,y+h*.5,z);p.rotation.y=(Math.random()-.5)*.3;scene.add(p);wallMeshes.push(p);
+ for(let i=0;i<12;i++){
+   const z=-155+i*30,x=Math.sin(i*1.8)*23,y=heightAt(x,z)+7+(i%3)*2;
+   addBlock(x,y,z,13+(i%2)*5,2.2,9,matConcrete[i%5],true,true);
+   if(i%3===1)bouncePads.push({x,z,y:y+1.1,w:13,d:9});
  }
+ for(let i=0;i<5;i++){
+   const z=-140+i*72,x=Math.sin(i*1.37)*9,y=heightAt(x,z)+27;
+   addBlock(x,y,z,25,1.8,8,matConcrete[(i+2)%5],false,false);
+   addBlock(x-10,y-5,z,1.4,10,8,darkConcrete,false,false);
+   addBlock(x+10,y-5,z,1.4,10,8,darkConcrete,false,false);
+ }
+ const dustGeo=new THREE.BufferGeometry(),dustCount=220,dustPos=new Float32Array(dustCount*3);
+ for(let i=0;i<dustCount;i++){dustPos[i*3]=(Math.random()-.5)*38;dustPos[i*3+1]=8+Math.random()*34;dustPos[i*3+2]=-210+Math.random()*420}
+ dustGeo.setAttribute('position',new THREE.BufferAttribute(dustPos,3));
+ scene.add(new THREE.Points(dustGeo,new THREE.PointsMaterial({color:0xc5c5b6,size:.22,transparent:true,opacity:.5})));
  // distant mountain silhouettes
  for(let i=0;i<11;i++){let x=-240+i*48,z=290,h=70+Math.random()*55;const m=new THREE.Mesh(new THREE.BoxGeometry(34+Math.random()*18,h,28+Math.random()*20),matConcrete[i%5]);m.position.set(x,h*.5,z);scene.add(m)}
  player=new THREE.Object3D();scene.add(player);reset();
@@ -105,11 +115,11 @@ function init(){
  $('start').onclick=()=>{initAudio();$('menu').style.display='none';$('hud').style.display='block';renderer.domElement.requestPointerLock?.()};$('retry').onclick=()=>{reset();$('dead').style.display='none';$('hud').style.display='block';renderer.domElement.requestPointerLock?.()};$('again').onclick=()=>{reset();$('win').style.display='none';$('hud').style.display='block';renderer.domElement.requestPointerLock?.()};$('resume').onclick=()=>{paused=false;$('pause').style.display='none';renderer.domElement.requestPointerLock?.()};
  $('loading').remove();animate();
 }
-function reset(){const startZ=-195;player.position.set(0,surfaceAt(0,startZ)+2.5,startZ);velocity.set(0,0,0);yaw=Math.PI;pitch=-.38;dead=won=paused=false;gray=0;hp=100;damageFlash=0;lastDamageAt=-99;dashTime=0;dashCooldown=0;wallRunSide=0;wallRunTimer=0;shakePower=0;shakeClock=0;landingPulse=0;camera.position.set(0,0,0);camera.rotation.set(0,0,0);$('healthfill').style.width='100%';$('fade').style.opacity='0';}
+function reset(){const startZ=-174,startX=0;player.position.set(startX,heightAt(startX,startZ)+3.2,startZ);velocity.set(0,0,0);yaw=Math.PI;pitch=-.38;dead=won=paused=false;gray=0;hp=100;damageFlash=0;lastDamageAt=-99;dashTime=0;dashCooldown=0;wallRunSide=0;wallRunTimer=0;shakePower=0;shakeClock=0;landingPulse=0;camera.position.set(0,0,0);camera.rotation.set(0,0,0);$('healthfill').style.width='100%';$('fade').style.opacity='0';}
 function initAudio(){if(audio){audio.resume?.();return;}try{audio=new (window.AudioContext||window.webkitAudioContext)()}catch(e){audio=null}}
 function sound(freq=180,dur=.12,type='sine',vol=.025){if(!audio)return;const o=audio.createOscillator(),g=audio.createGain();o.type=type;o.frequency.setValueAtTime(freq,audio.currentTime);g.gain.setValueAtTime(vol,audio.currentTime);g.gain.exponentialRampToValueAtTime(.0001,audio.currentTime+dur);o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+dur)}
 function cameraKick(power=.3){shakePower=Math.max(shakePower,power);shakeClock=0}
-function dash(){if(dead||won||paused||dashCooldown>0)return;let d=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));if(keys.KeyS||touchMove.y>.25)d.negate();if(keys.KeyA||touchMove.x<-.25)d.set(-Math.cos(yaw),0,Math.sin(yaw));if(keys.KeyD||touchMove.x>.25)d.set(Math.cos(yaw),0,-Math.sin(yaw));if(d.lengthSq()<.1)d.set(-Math.sin(yaw),0,-Math.cos(yaw));d.normalize();velocity.addScaledVector(d,sliding?27:22);velocity.y+=onGround?2.2:0;dashTime=.34;dashCooldown=.82;cameraKick(.42);sound(125,.12,'triangle',.025);$('toast').textContent='DASH';setTimeout(()=>$('toast').textContent='',350)}
+function dash(){if(dead||won||paused||dashCooldown>0)return;let d=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));if(keys.KeyS||touchMove.y>.25)d.negate();if(keys.KeyA||touchMove.x<-.25)d.set(-Math.cos(yaw),0,Math.sin(yaw));if(keys.KeyD||touchMove.x>.25)d.set(Math.cos(yaw),0,-Math.sin(yaw));if(d.lengthSq()<.1)d.set(-Math.sin(yaw),0,-Math.cos(yaw));d.normalize();velocity.addScaledVector(d,sliding?27:22);velocity.y+=onGround?2.2:0;dashTime=.34;dashCooldown=.58;cameraKick(.38);sound(125,.12,'triangle',.025);$('toast').textContent='DASH';setTimeout(()=>$('toast').textContent='',350)}
 function pauseGame(){paused=true;$('pause').style.display='grid';document.exitPointerLock?.()}
 function kill(){if(dead)return;dead=true;sound(65,.7,'triangle',.12);$('dead').style.display='grid';document.exitPointerLock?.()}
 function update(dt){
@@ -123,24 +133,31 @@ function update(dt){
  const horizontal=Math.hypot(velocity.x,velocity.z);
  sliding=!!keys.ShiftLeft||!!keys.ShiftRight||!!keys.TouchSlide||(steep&&horizontal>8);
  const gx=(surfaceAt(x+1,z)-surfaceAt(x-1,z))*.5,gz=(surfaceAt(x,z+1)-surfaceAt(x,z-1))*.5;
- velocity.x+=wish.x*(sliding?24:sprint?42:31)*dt;velocity.z+=wish.z*(sliding?24:sprint?42:31)*dt;
+ velocity.x+=wish.x*(onGround?(sliding?25:sprint?43:31):14)*dt;velocity.z+=wish.z*(onGround?(sliding?25:sprint?43:31):14)*dt;
  if(onGround||sliding){velocity.x-=gx*(sliding?23:13)*dt;velocity.z-=gz*(sliding?23:13)*dt}
- const drag=onGround?(sliding?.996:.91):.998;velocity.x*=Math.pow(drag,dt*60);velocity.z*=Math.pow(drag,dt*60);
- const max=sliding?37:sprint?25:17,hs=Math.hypot(velocity.x,velocity.z);if(hs>max){velocity.x*=max/hs;velocity.z*=max/hs}
- // Wall-run: grab a nearby concrete face while airborne and steer along it.
+ const drag=onGround?(sliding?.998:.935):.9995;velocity.x*=Math.pow(drag,dt*60);velocity.z*=Math.pow(drag,dt*60);
+ // Wall-run keeps camera heading stable; only velocity follows the wall tangent.
  wallRunSide=0;
- if(!onGround&&Math.abs(velocity.y)<7&&wallRunTimer<1.05){
+ if(!onGround&&Math.abs(velocity.y)<9&&wallRunTimer<1.25){
    const sideDir=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
    for(const side of [-1,1]){
-     wallRay.set(player.position,sideDir.clone().multiplyScalar(side));wallRay.far=1.45;
-     const hit=wallRay.intersectObjects(wallMeshes,false)[0];
-     if(hit&&hit.distance>.15){wallRunSide=side;wallRunTimer+=dt;velocity.y=Math.max(velocity.y,-2.5);const along=forward.clone().multiplyScalar(1.0);velocity.addScaledVector(along,8*dt);break}
+     wallRay.set(player.position,sideDir.clone().multiplyScalar(side));wallRay.far=1.65;
+     const hit=wallRay.intersectObjects(wallMeshes,false).find(h=>Math.abs(h.point.y-player.position.y)<2.8);
+     if(hit&&hit.distance>.12){
+       wallRunSide=side;wallRunTimer+=dt;velocity.y=Math.max(velocity.y,-1.8);
+       const normal=hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+       const tangent=new THREE.Vector3(-normal.z,0,normal.x);
+       if(tangent.dot(new THREE.Vector3(velocity.x,0,velocity.z))<0)tangent.negate();
+       const along=Math.hypot(velocity.x,velocity.z);
+       velocity.x=tangent.x*along*.94;velocity.z=tangent.z*along*.94;
+       break;
+     }
    }
  }
  if(onGround){wallRunTimer=0}
  if(jumpHold){
    if(onGround){velocity.y=sliding?14:16;onGround=false;jumpHold=false;sound(235,.09,'sine',.018)}
-   else if(wallRunSide){const sideDir=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));velocity.addScaledVector(sideDir,-wallRunSide*13);velocity.y=15;wallRunTimer=2;jumpHold=false;cameraKick(.5);sound(270,.1,'triangle',.025)}
+   else if(wallRunSide){const sideDir=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));velocity.addScaledVector(sideDir,-wallRunSide*17);velocity.y=17;wallRunTimer=2;jumpHold=false;cameraKick(.5);sound(270,.1,'triangle',.025)}
  }
  if(dashTime>0)dashTime=Math.max(0,dashTime-dt);
  velocity.y-=24*dt;player.position.addScaledVector(velocity,dt);
@@ -162,12 +179,10 @@ function update(dt){
  camera.position.x+=Math.sin(shakeClock*38)*shake*.11;
  camera.position.y+=Math.sin(shakeClock*51+1.3)*shake*.09;
  camera.position.z+=Math.cos(shakeClock*34)*shake*.08;
- const roll=(wallRunSide?wallRunSide*.12:0)+Math.sin(shakeClock*29)*shake*.035;
- camera.rotation.order='YXZ';camera.rotation.set(pitch+(wallRunSide?-.035:0),yaw,roll);
+ const lateralAccel=(wish.x*velocity.z-wish.z*velocity.x);const roll=THREE.MathUtils.clamp(-lateralAccel*.0018,-.075,.075)+Math.sin(shakeClock*29)*shake*.035;
+ camera.rotation.order='YXZ';camera.rotation.set(pitch,yaw,roll);
  $('fade').style.opacity='0';$('healthfill').style.width='100%';
- $('speed').textContent='SPEED '+Math.round(Math.hypot(velocity.x,velocity.z)*3.6)+' KM/H';
- $('alt').textContent='ALT '+Math.max(0,Math.round(player.position.y))+' M';
- $('surface').textContent=wallRunSide?'SURFACE WALLRUN':sliding?'SURFACE SLIDE':'SURFACE CONCRETE';
+
 }
 function resize(){if(!camera)return;camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderTarget.setSize(Math.max(320,Math.floor(innerWidth*.62)),Math.max(200,Math.floor(innerHeight*.62)))}
 function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.035);update(dt);renderer.setRenderTarget(renderTarget);renderer.render(scene,camera);renderer.setRenderTarget(null);renderer.render(postScene,postCamera)}
