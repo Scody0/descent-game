@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>DESCENT — Level Editor</title>
+<style>
+:root{color-scheme:dark;--bg:#0b0e10;--panel:#111719;--panel2:#171f21;--line:#293536;--muted:#82918d;--text:#e7eeeb;--accent:#b9d1c8;--green:#8cb7a5}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font:13px/1.4 Inter,ui-sans-serif,system-ui,Arial}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer;border:1px solid var(--line);background:#1a2425;border-radius:6px;padding:8px 10px}button:hover{border-color:#718780;background:#243130}button.active{background:#32443f;border-color:#8ca99e;color:#fff}input,select{width:100%;min-width:0;background:#0b1112;border:1px solid var(--line);border-radius:5px;padding:7px 8px;outline:none}input:focus,select:focus{border-color:#91b2a5}input[type=color]{height:34px;padding:2px}input[type=checkbox]{width:auto;accent-color:#a6c4b8}
+#app{height:100%;display:grid;grid-template-rows:52px 1fr}
+header{display:flex;align-items:center;gap:18px;padding:0 16px;background:#101617;border-bottom:1px solid var(--line);z-index:3}
+.brand{font-size:13px;font-weight:800;letter-spacing:.22em}.brand span{color:#94b0a5;font-weight:500}.topmeta{color:var(--muted);font:11px monospace}.topactions{margin-left:auto;display:flex;gap:7px}
+.topactions button{padding:7px 12px}.primary{background:#a9c3b9;color:#0b1211;border-color:#c2d8cf;font-weight:800}.primary:hover{background:#c5d8d0}
+main{min-height:0;display:grid;grid-template-columns:230px minmax(0,1fr) 278px}
+aside{background:var(--panel);min-height:0;overflow:auto;border-right:1px solid var(--line)}#inspector{border-right:0;border-left:1px solid var(--line)}
+.section{padding:13px;border-bottom:1px solid var(--line)}.section h3{margin:0 0 11px;color:#a7b8b2;font:700 10px monospace;letter-spacing:.16em;text-transform:uppercase}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:7px}.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.field{display:grid;gap:4px;margin-bottom:9px}.field:last-child{margin-bottom:0}.field label{font-size:10px;color:var(--muted);letter-spacing:.05em}.field small{font-size:10px;color:#75847f}
+.addgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px}.addgrid button{font-size:11px;text-align:left}
+#hierarchy{display:grid;gap:3px;max-height:38vh;overflow:auto}.item{width:100%;display:flex;align-items:center;gap:8px;text-align:left;padding:7px 8px;background:transparent;border-color:transparent;font-size:11px}.item .ico{width:18px;text-align:center;color:#a6bcb3}.item.selected{background:#263431;border-color:#52675e}.item .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+#viewport{position:relative;min-width:0;min-height:0;background:radial-gradient(ellipse at 50% 35%,#20292a,#0b0e10 70%);overflow:hidden}canvas{display:block;width:100%;height:100%}
+#viewhint{position:absolute;left:15px;bottom:13px;padding:7px 9px;background:#0b1112c9;border:1px solid #293536;border-radius:5px;color:#8c9c96;font:10px monospace;pointer-events:none}
+#viewtools{position:absolute;top:12px;left:12px;display:flex;gap:5px}#viewtools button{font:10px monospace;padding:6px 9px;background:#11191bdc}
+#status{position:absolute;right:14px;bottom:14px;color:#8ea29a;font:10px monospace;pointer-events:none}
+#empty{position:absolute;inset:0;display:grid;place-items:center;color:#75847e;pointer-events:none;text-align:center;font:12px monospace}
+hr{border:0;border-top:1px solid var(--line);margin:10px 0}
+.danger{color:#e6a49c}.muted{color:var(--muted)}.hidden{display:none!important}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);padding:10px 14px;background:#24332f;border:1px solid #617a70;border-radius:6px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9}#toast.show{opacity:1}
+@media(max-width:900px){main{grid-template-columns:190px minmax(0,1fr)}#inspector{position:absolute;right:0;top:52px;bottom:0;width:260px;z-index:4;box-shadow:-12px 0 35px #0008}.topmeta{display:none}}
+@media(max-width:600px){main{grid-template-columns:1fr}#library{position:absolute;left:0;top:52px;bottom:0;width:190px;z-index:4;transform:translateX(-100%);transition:transform .2s}#library.open{transform:translateX(0)}#inspector{width:min(280px,82vw)}.brand{font-size:11px}.topactions button{padding:7px;font-size:10px}}
+</style>
+</head>
+<body>
+<div id="app">
+<header>
+  <div class="brand">DESCENT <span>/ LEVEL WORKSHOP</span></div>
+  <div class="topmeta">3D WORLD BUILDER · JSON PIPELINE · BUILD 01</div>
+  <div class="topactions">
+    <button id="toggleLibrary">☷ Объекты</button>
+    <button id="loadBtn">Открыть JSON</button><input id="fileInput" type="file" accept=".json,application/json" hidden>
+    <button id="saveBtn" class="primary">СОХРАНИТЬ JSON ↓</button>
+    <button id="previewBtn">▶ Тест уровня</button>
+  </div>
+</header>
+<main>
+<aside id="library">
+  <div class="section">
+    <h3>Создать геометрию</h3>
+    <div class="addgrid">
+      <button data-add="box">▰ Блок</button><button data-add="platform">▱ Платформа</button>
+      <button data-add="column">▮ Колонна</button><button data-add="ramp">◢ Рампа</button>
+      <button data-add="sphere">● Сфера</button><button data-add="cylinder">◉ Цилиндр</button>
+    </div>
+  </div>
+  <div class="section">
+    <h3>Свет и логика</h3>
+    <div class="addgrid">
+      <button data-add="point">✦ Point light</button><button data-add="spot">◈ Spot light</button>
+      <button data-add="directional">☼ Directional</button><button data-add="trigger">⌗ Триггер</button>
+      <button data-add="spawn">⚑ Спавн игрока</button>
+    </div>
+  </div>
+  <div class="section">
+    <h3>Иерархия сцены <span id="count" class="muted"></span></h3>
+    <div id="hierarchy"></div>
+    <div class="grid2" style="margin-top:9px"><button id="duplicateBtn">Дублировать</button><button id="deleteBtn" class="danger">Удалить</button></div>
+  </div>
+  <div class="section">
+    <h3>Окружение</h3>
+    <div class="field"><label>Цвет тумана</label><input id="fogColor" type="color" value="#101719"></div>
+    <div class="field"><label>Плотность тумана</label><input id="fogDensity" type="range" min="0" max=".04" step=".001" value=".009"></div>
+    <div class="field"><label>Фоновый свет</label><input id="ambient" type="range" min="0" max="2" step=".05" value=".45"></div>
+  </div>
+</aside>
+<section id="viewport">
+  <div id="viewtools"><button data-mode="translate" class="active">MOVE (W)</button><button data-mode="rotate">ROTATE (E)</button><button data-mode="scale">SCALE (R)</button></div>
+  <div id="empty">DESCENT LEVEL EDITOR<br><br>Добавь объект слева или выбери объект в иерархии</div>
+  <div id="viewhint">ЛКМ — выбрать · ПКМ — вращать камеру · Колесо — зум · W/E/R — режим гизмо</div>
+  <div id="status">PERSPECTIVE · WORLD GRID · READY</div>
+</section>
+<aside id="inspector">
+  <div class="section">
+    <h3>Инспектор объекта</h3>
+    <div id="noSelection" class="muted">Выбери объект в сцене или создай новый.</div>
+    <div id="properties" class="hidden">
+      <div class="field"><label>Имя</label><input id="pName"></div>
+      <div id="commonProps">
+        <div class="field"><label>ПОЗИЦИЯ · X / Y / Z</label><div class="grid3"><input id="px" type="number" step=".1"><input id="py" type="number" step=".1"><input id="pz" type="number" step=".1"></div></div>
+        <div class="field"><label>ПОВОРОТ · X / Y / Z (°)</label><div class="grid3"><input id="rx" type="number" step="5"><input id="ry" type="number" step="5"><input id="rz" type="number" step="5"></div></div>
+      </div>
+      <div id="meshProps">
+        <div class="field"><label>РАЗМЕР · X / Y / Z</label><div class="grid3"><input id="sx" type="number" min=".1" step=".1"><input id="sy" type="number" min=".1" step=".1"><input id="sz" type="number" min=".1" step=".1"></div></div>
+        <div class="field"><label>МАТЕРИАЛ / ЦВЕТ</label><div class="grid2"><select id="material"><option value="concrete">Concrete</option><option value="dark">Dark concrete</option><option value="metal">Brushed metal</option><option value="paint">Painted</option><option value="emissive">Emissive</option></select><input id="color" type="color" value="#78827f"></div></div>
+        <div class="field"><label>ROUGHNESS / METALNESS</label><div class="grid2"><input id="roughness" type="number" min="0" max="1" step=".05"><input id="metalness" type="number" min="0" max="1" step=".05"></div></div>
+        <div class="grid2"><label><input id="collision" type="checkbox"> Коллизия</label><label><input id="walkable" type="checkbox"> Поверхность</label></div>
+      </div>
+      <div id="lightProps" class="hidden">
+        <div class="field"><label>ЦВЕТ СВЕТА</label><input id="lightColor" type="color" value="#d5e8df"></div>
+        <div class="field"><label>ИНТЕНСИВНОСТЬ / ДИСТАНЦИЯ</label><div class="grid2"><input id="intensity" type="number" min="0" step=".5"><input id="distance" type="number" min="0" step="1"></div></div>
+        <div class="field"><label>УГОЛ SPOT (°)</label><input id="angle" type="number" min="1" max="89" step="1"></div>
+        <label><input id="castShadow" type="checkbox"> Отбрасывать тени</label>
+      </div>
+      <div id="triggerProps" class="hidden">
+        <div class="field"><label>ТИП СОБЫТИЯ</label><select id="triggerType"><option value="finish">Финиш уровня</option><option value="death">Смертельная зона</option><option value="checkpoint">Контрольная точка</option><option value="message">Сообщение</option><option value="teleport">Телепорт</option></select></div>
+        <div class="field"><label>РАЗМЕР ЗОНЫ · X / Y / Z</label><div class="grid3"><input id="tx" type="number" min=".1" step=".5"><input id="ty" type="number" min=".1" step=".5"><input id="tz" type="number" min=".1" step=".5"></div></div>
+        <div class="field"><label>ТЕКСТ / ЦЕЛЬ</label><input id="triggerValue" placeholder="Например: Чекпоинт активирован"></div>
+      </div>
+    </div>
+  </div>
+  <div class="section">
+    <h3>Параметры уровня</h3>
+    <div class="field"><label>Название</label><input id="levelName" value="Untitled Descent Level"></div>
+    <div class="field"><label>Автор / версия</label><input id="levelAuthor" value="Level Designer / 1.0"></div>
+    <p class="muted" style="font-size:10px;margin:8px 0 0">JSON сохраняет геометрию, материалы, источники света, точку спавна, триггеры и параметры окружения.</p>
+  </div>
+</aside>
+</main>
+</div>
+<div id="toast"></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+import {OrbitControls} from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js';
+import {TransformControls} from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/TransformControls.js';
+
+const $=id=>document.getElementById(id);
+const viewport=$('viewport');
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x101719);
+scene.fog=new THREE.FogExp2(0x101719,.009);
+const camera=new THREE.PerspectiveCamera(55,1,.1,1500);
+camera.position.set(24,20,28);
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.75));
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.08;
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+viewport.appendChild(renderer.domElement);
+const orbit=new OrbitControls(camera,renderer.domElement);
+orbit.enableDamping=true;orbit.target.set(0,2,0);orbit.maxPolarAngle=Math.PI*.49;
+scene.add(new THREE.HemisphereLight(0xa6c4be,0x171b1c,.65));
+const sun=new THREE.DirectionalLight(0xe0e9e2,2.1);sun.position.set(-20,35,18);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);scene.add(sun);
+const grid=new THREE.GridHelper(200,100,0x53655f,0x293633);grid.position.y=-.03;scene.add(grid);
+const axes=new THREE.AxesHelper(2);scene.add(axes);
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(200,200),new THREE.MeshStandardMaterial({color:0x171d1e,roughness:1,metalness:0}));floor.rotation.x=-Math.PI/2;floor.position.y=-.08;floor.receiveShadow=true;scene.add(floor);
+
+let concreteTexture=null, bumpTexture=null;
+function makeConcreteTexture(){
+ const can=document.createElement('canvas');can.width=512;can.height=512;const ctx=can.getContext('2d');
+ ctx.fillStyle='#929794';ctx.fillRect(0,0,512,512);
+ const im=ctx.getImageData(0,0,512,512),d=im.data;
+ for(let i=0;i<d.length;i+=4){const n=(Math.random()-.5)*35;d[i]=Math.max(0,Math.min(255,145+n));d[i+1]=Math.max(0,Math.min(255,150+n));d[i+2]=Math.max(0,Math.min(255,147+n));}
+ ctx.putImageData(im,0,0);
+ for(let i=0;i<1800;i++){const x=Math.random()*512,y=Math.random()*512,r=Math.random()*2.4;ctx.fillStyle=Math.random()>.5?'rgba(35,42,40,.10)':'rgba(240,241,232,.12)';ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}
+ for(let i=0;i<24;i++){const x=Math.random()*512;ctx.strokeStyle='rgba(40,48,46,'+(Math.random()*.12)+')';ctx.lineWidth=Math.random()*2+.3;ctx.beginPath();ctx.moveTo(x,Math.random()*512);ctx.lineTo(x+(Math.random()-.5)*8,512);ctx.stroke();}
+ concreteTexture=new THREE.CanvasTexture(can);concreteTexture.wrapS=concreteTexture.wrapT=THREE.RepeatWrapping;concreteTexture.repeat.set(2,2);concreteTexture.colorSpace=THREE.SRGBColorSpace;
+ bumpTexture=concreteTexture.clone();bumpTexture.colorSpace=THREE.NoColorSpace;return concreteTexture;
+}
+makeConcreteTexture();
+const entities=new Map();let selected=null,spawn={position:{x:0,y:1,z:0},rotation:0},spawnHelper=null,idCounter=1;
+const level={version:1,name:'Untitled Descent Level',author:'Level Designer',objects:[],lights:[],triggers:[],spawn:spawn,environment:{fogColor:'#101719',fogDensity:.009,ambient:.45}};
+const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2();
+const transform=new TransformControls(camera,renderer.domElement);scene.add(transform.getHelper());
+transform.addEventListener('dragging-changed',e=>orbit.enabled=!e.value);
+transform.addEventListener('objectChange',()=>{if(selected)syncEntityFromMesh(selected);});
+const matColors={concrete:'#78827f',dark:'#333d3c',metal:'#687777',paint:'#9aaba4',emissive:'#d4e8dd'};
+function makeMaterial(data){
+ const kind=data.material||'concrete',color=data.color||matColors[kind]||'#78827f';
+ const mat=new THREE.MeshStandardMaterial({color,roughness:data.roughness??.88,metalness:data.metalness??.04});
+ if(kind==='concrete'){mat.map=concreteTexture;mat.bumpMap=bumpTexture;mat.bumpScale=.12;}
+ if(kind==='dark'){mat.map=concreteTexture;mat.bumpMap=bumpTexture;mat.bumpScale=.15;}
+ if(kind==='metal'){mat.metalness=.72;mat.roughness=.38;}
+ if(kind==='emissive'){mat.emissive=new THREE.Color(color);mat.emissiveIntensity=1.1;}
+ return mat;
+}
+function geometryFor(o){
+ const s=o.size||{x:2,y:2,z:2};
+ if(o.geometry==='sphere')return new THREE.SphereGeometry(.5,32,20);
+ if(o.geometry==='cylinder')return new THREE.CylinderGeometry(.5,.5,1,24,1);
+ return new THREE.BoxGeometry(1,1,1);
+}
+function createVisual(o){
+ const mesh=new THREE.Mesh(geometryFor(o),makeMaterial(o));
+ mesh.position.set(o.position.x,o.position.y,o.position.z);
+ mesh.rotation.set(THREE.MathUtils.degToRad(o.rotation?.x||0),THREE.MathUtils.degToRad(o.rotation?.y||0),THREE.MathUtils.degToRad(o.rotation?.z||0));
+ mesh.scale.set(o.size.x,o.size.y,o.size.z);
+ mesh.castShadow=true;mesh.receiveShadow=true;mesh.userData.entityId=o.id;
+ if(o.geometry==='ramp'){mesh.rotation.x+=-Math.atan2(o.size.y,o.size.z)*.5;}
+ scene.add(mesh);return mesh;
+}
+function addEntity(kind){
+ const id='obj_'+(idCounter++);
+ if(kind==='spawn'){
+  if(spawnHelper)scene.remove(spawnHelper);
+  spawn={position:{x:0,y:1,z:0},rotation:0};
+  spawnHelper=new THREE.Group();spawnHelper.position.set(0,1,0);
+  const ball=new THREE.Mesh(new THREE.SphereGeometry(.32,20,16),new THREE.MeshBasicMaterial({color:0x7de0b4}));
+  const arrow=new THREE.ArrowHelper(new THREE.Vector3(0,0,-1),new THREE.Vector3(0,0,0),2,0x7de0b4,.55,.3);
+  spawnHelper.add(ball,arrow);scene.add(spawnHelper);
+  const e={id:'spawn',kind:'spawn',name:'Player Spawn',mesh:spawnHelper};entities.set('spawn',e);selectEntity('spawn');renderHierarchy();toast('Точка спавна установлена');return;
+ }
+ if(['point','spot','directional'].includes(kind)){
+  const o={id,kind:'light',lightType:kind,name:kind.toUpperCase()+' Light',position:{x:0,y:6,z:0},rotation:{x:0,y:0,z:0},color:'#d5e8df',intensity:kind==='directional'?2:18,distance:kind==='directional'?0:28,angle:38,castShadow:false};
+  const helper=new THREE.Group();helper.position.set(0,6,0);
+  const bulb=new THREE.Mesh(new THREE.SphereGeometry(.22,16,12),new THREE.MeshBasicMaterial({color:o.color}));
+  helper.add(bulb);const light=kind==='point'?new THREE.PointLight(o.color,o.intensity,o.distance,2):kind==='spot'?new THREE.SpotLight(o.color,o.intensity,o.distance,THREE.MathUtils.degToRad(o.angle),.45,2):new THREE.DirectionalLight(o.color,o.intensity);
+  light.position.set(0,0,0);if(kind==='spot')light.target.position.set(0,-5,-2);helper.add(light);if(kind==='spot')helper.add(light.target);if(o.castShadow){light.castShadow=true;}
+  scene.add(helper);const e={...o,mesh:helper,light};entities.set(id,e);selectEntity(id);renderHierarchy();return;
+ }
+ if(kind==='trigger'){
+  const o={id,kind:'trigger',triggerType:'finish',name:'Trigger '+idCounter,position:{x:0,y:1,z:0},rotation:{x:0,y:0,z:0},size:{x:3,y:2,z:3},value:''};
+  const mesh=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshBasicMaterial({color:0x52d8a1,wireframe:true,transparent:true,opacity:.8}));
+  mesh.position.set(0,1,0);mesh.scale.set(3,2,3);mesh.userData.entityId=id;scene.add(mesh);entities.set(id,{...o,mesh});selectEntity(id);renderHierarchy();return;
+ }
+ const geometry=kind==='platform'?'box':kind;
+ const size=kind==='platform'?{x:8,y:.6,z:8}:kind==='column'?{x:1.5,y:5,z:1.5}:kind==='ramp'?{x:5,y:1.2,z:8}:{x:2,y:2,z:2};
+ const o={id,kind:'mesh',geometry,name:kind[0].toUpperCase()+kind.slice(1)+' '+idCounter,position:{x:0,y:size.y/2,z:0},rotation:{x:0,y:0,z:0},size,material:'concrete',color:matColors.concrete,roughness:.88,metalness:.04,collision:true,walkable:!['sphere'].includes(geometry)};
+ const mesh=createVisual(o);entities.set(id,{...o,mesh});selectEntity(id);renderHierarchy();
+}
+function selectEntity(id){
+ selected=entities.get(id)||null;
+ transform.detach();
+ if(selected&&selected.kind!=='spawn')transform.attach(selected.mesh);
+ if(selected&&selected.kind==='spawn')transform.attach(selected.mesh);
+ $('noSelection').classList.toggle('hidden',!!selected);$('properties').classList.toggle('hidden',!selected);
+ renderHierarchy();fillInspector();
+}
+function renderHierarchy(){
+ const root=$('hierarchy');root.innerHTML='';
+ const all=Array.from(entities.values());
+ all.forEach(e=>{
+  const b=document.createElement('button');b.className='item'+(selected?.id===e.id?' selected':'');
+  const ico=document.createElement('span');ico.className='ico';ico.textContent=e.kind==='light'?'✦':e.kind==='trigger'?'⌗':e.kind==='spawn'?'⚑':'▰';
+  const nm=document.createElement('span');nm.className='nm';nm.textContent=e.name;
+  b.append(ico,nm);b.onclick=()=>selectEntity(e.id);root.appendChild(b);
+ });
+ $('count').textContent='('+all.length+')';$('empty').classList.toggle('hidden',all.length>0);
+}
+function syncEntityFromMesh(e){
+ const m=e.mesh;
+ if(e.kind==='spawn'){spawn.position={x:m.position.x,y:m.position.y,z:m.position.z};spawn.rotation=THREE.MathUtils.radToDeg(m.rotation.y);return;}
+ e.position={x:m.position.x,y:m.position.y,z:m.position.z};
+ e.rotation={x:THREE.MathUtils.radToDeg(m.rotation.x),y:THREE.MathUtils.radToDeg(m.rotation.y),z:THREE.MathUtils.radToDeg(m.rotation.z)};
+ if(e.kind==='mesh'||e.kind==='trigger')e.size={x:m.scale.x,y:m.scale.y,z:m.scale.z};
+}
+function fillInspector(){
+ if(!selected)return;
+ const e=selected;
+ $('pName').value=e.name;
+ $('commonProps').classList.toggle('hidden',e.kind==='spawn');
+ $('meshProps').classList.toggle('hidden',e.kind!=='mesh');
+ $('lightProps').classList.toggle('hidden',e.kind!=='light');
+ $('triggerProps').classList.toggle('hidden',e.kind!=='trigger');
+ if(e.kind==='spawn'){ $('px').value=e.mesh.position.x;$('py').value=e.mesh.position.y;$('pz').value=e.mesh.position.z;return;}
+ ['x','y','z'].forEach((a,i)=>{$('p'+a).value=e.position[a];$('r'+a).value=e.rotation[a]||0;});
+ if(e.kind==='mesh'){
+  ['x','y','z'].forEach(a=>$('s'+a).value=e.size[a]);
+  $('material').value=e.material;$('color').value=e.color;$('roughness').value=e.roughness;$('metalness').value=e.metalness;
+  $('collision').checked=e.collision;$('walkable').checked=e.walkable;
+ }
+ if(e.kind==='light'){$('lightColor').value=e.color;$('intensity').value=e.intensity;$('distance').value=e.distance;$('angle').value=e.angle;$('castShadow').checked=e.castShadow;}
+ if(e.kind==='trigger'){$('triggerType').value=e.triggerType;['x','y','z'].forEach(a=>$('t'+a).value=e.size[a]);$('triggerValue').value=e.value||'';}
+}
+function applyInspector(){
+ if(!selected)return;const e=selected;e.name=$('pName').value||'Object';
+ if(e.kind==='spawn'){
+  e.mesh.position.set(+$('px').value||0,+$('py').value||0,+$('pz').value||0);syncEntityFromMesh(e);renderHierarchy();return;
+ }
+ e.position={x:+$('px').value||0,y:+$('py').value||0,z:+$('pz').value||0};
+ e.rotation={x:+$('rx').value||0,y:+$('ry').value||0,z:+$('rz').value||0};
+ e.mesh.position.set(e.position.x,e.position.y,e.position.z);
+ e.mesh.rotation.set(THREE.MathUtils.degToRad(e.rotation.x),THREE.MathUtils.degToRad(e.rotation.y),THREE.MathUtils.degToRad(e.rotation.z));
+ if(e.kind==='mesh'){
+  e.size={x:Math.max(.1,+$('sx').value||1),y:Math.max(.1,+$('sy').value||1),z:Math.max(.1,+$('sz').value||1)};
+  e.mesh.scale.set(e.size.x,e.size.y,e.size.z);
+  e.material=$('material').value;e.color=$('color').value;e.roughness=+$('roughness').value;e.metalness=+$('metalness').value;e.collision=$('collision').checked;e.walkable=$('walkable').checked;
+  e.mesh.material.dispose();e.mesh.material=makeMaterial(e);
+ }
+ if(e.kind==='light'){
+  e.color=$('lightColor').value;e.intensity=+$('intensity').value;e.distance=+$('distance').value;e.angle=+$('angle').value;e.castShadow=$('castShadow').checked;
+  e.light.color.set(e.color);e.light.intensity=e.intensity;if('distance' in e.light)e.light.distance=e.distance;if(e.light.isSpotLight)e.light.angle=THREE.MathUtils.degToRad(e.angle);e.light.castShadow=e.castShadow;
+  e.mesh.children[0].material.color.set(e.color);
+ }
+ if(e.kind==='trigger'){
+  e.triggerType=$('triggerType').value;e.size={x:Math.max(.1,+$('tx').value||1),y:Math.max(.1,+$('ty').value||1),z:Math.max(.1,+$('tz').value||1)};e.value=$('triggerValue').value;e.mesh.scale.set(e.size.x,e.size.y,e.size.z);
+ }
+ renderHierarchy();
+}
+['pName','px','py','pz','rx','ry','rz','sx','sy','sz','material','color','roughness','metalness','collision','walkable','lightColor','intensity','distance','angle','castShadow','triggerType','tx','ty','tz','triggerValue'].forEach(id=>$(id).addEventListener('change',applyInspector));
+function removeEntity(id){
+ const e=entities.get(id);if(!e)return;
+ transform.detach();scene.remove(e.mesh);if(e.light)e.light.dispose?.();entities.delete(id);if(selected?.id===id)selectEntity(null);renderHierarchy();
+}
+function duplicateSelected(){
+ if(!selected||selected.kind==='spawn')return;
+ const copy=JSON.parse(JSON.stringify(serialiseEntity(selected)));copy.id='obj_'+(idCounter++);copy.name=copy.name+' Copy';copy.position.x+=2;
+ const e=makeFromJSON(copy);entities.set(e.id,e);selectEntity(e.id);renderHierarchy();
+}
+function makeFromJSON(o){
+ if(o.kind==='mesh'){const mesh=createVisual(o);return {...o,mesh};}
+ if(o.kind==='trigger'){const mesh=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshBasicMaterial({color:0x52d8a1,wireframe:true,transparent:true,opacity:.8}));mesh.position.set(o.position.x,o.position.y,o.position.z);mesh.rotation.set(THREE.MathUtils.degToRad(o.rotation.x),THREE.MathUtils.degToRad(o.rotation.y),THREE.MathUtils.degToRad(o.rotation.z));mesh.scale.set(o.size.x,o.size.y,o.size.z);mesh.userData.entityId=o.id;scene.add(mesh);return {...o,mesh};}
+ if(o.kind==='light'){addEntity(o.lightType);const e=Array.from(entities.values()).at(-1);entities.delete(e.id);Object.assign(e,o);e.mesh.position.set(o.position.x,o.position.y,o.position.z);e.light.color.set(o.color);e.light.intensity=o.intensity;return e;}
+}
+function serialiseEntity(e){
+ const out={};for(const k of Object.keys(e)){if(k==='mesh'||k==='light')continue;out[k]=e[k];}
+ return JSON.parse(JSON.stringify(out));
+}
+function collectLevel(){
+ const objects=[],lights=[],triggers=[];
+ entities.forEach(e=>{
+  if(e.kind==='spawn')return;
+  const data=serialiseEntity(e);
+  if(e.kind==='mesh')objects.push(data);
+  if(e.kind==='light')lights.push(data);
+  if(e.kind==='trigger')triggers.push(data);
+ });
+ return {format:'descent-level',version:1,name:$('levelName').value||'Untitled Level',author:$('levelAuthor').value||'Unknown',spawn:{position:{...spawn.position},rotation:spawn.rotation||0},environment:{fogColor:$('fogColor').value,fogDensity:+$('fogDensity').value,ambient:+$('ambient').value},objects,lights,triggers};
+}
+function loadLevel(data){
+ if(!data||data.format!=='descent-level'||!Array.isArray(data.objects)||!Array.isArray(data.lights)||!Array.isArray(data.triggers))throw new Error('Неверный формат DESCENT JSON');
+ Array.from(entities.keys()).forEach(removeEntity);
+ if(spawnHelper)scene.remove(spawnHelper);
+ idCounter=1;spawn=data.spawn||{position:{x:0,y:1,z:0},rotation:0};
+ $('levelName').value=data.name||'Imported level';$('levelAuthor').value=data.author||'Unknown';
+ $('fogColor').value=data.environment?.fogColor||'#101719';$('fogDensity').value=data.environment?.fogDensity??.009;$('ambient').value=data.environment?.ambient??.45;
+ scene.fog.color.set($('fogColor').value);scene.fog.density=+$('fogDensity').value;
+ scene.children.filter(o=>o.isHemisphereLight).forEach(o=>o.intensity=+$('ambient').value);
+ const s=spawn.position||{x:0,y:1,z:0};spawnHelper=new THREE.Group();spawnHelper.position.set(s.x,s.y,s.z);
+ spawnHelper.add(new THREE.Mesh(new THREE.SphereGeometry(.32,20,16),new THREE.MeshBasicMaterial({color:0x7de0b4})));
+ spawnHelper.add(new THREE.ArrowHelper(new THREE.Vector3(0,0,-1),new THREE.Vector3(0,0,0),2,0x7de0b4,.55,.3));scene.add(spawnHelper);
+ [...data.objects,...data.lights,...data.triggers].forEach(o=>{const e=makeFromJSON(o);if(e){entities.set(e.id,e);const n=+(e.id.match(/\\d+/)?.[0]||0);idCounter=Math.max(idCounter,n+1);}});
+ selectEntity(null);renderHierarchy();toast('JSON загружен: '+entities.size+' элементов');
+}
+function saveJSON(){
+ const data=collectLevel();const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+ const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=(data.name.toLowerCase().replace(/[^a-z0-9а-яё]+/gi,'-')||'descent-level')+'.json';a.click();URL.revokeObjectURL(url);
+ localStorage.setItem('descent_level_preview',JSON.stringify(data));toast('JSON сохранён. Отправь файл в чат для публикации на GitHub.');
+}
+function toast(msg){$('toast').textContent=msg;$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),2600);}
+$('saveBtn').onclick=saveJSON;
+$('loadBtn').onclick=()=>$('fileInput').click();
+$('fileInput').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{loadLevel(JSON.parse(await f.text()));}catch(err){toast('Ошибка JSON: '+err.message);}e.target.value='';};
+$('previewBtn').onclick=()=>{localStorage.setItem('descent_level_preview',JSON.stringify(collectLevel()));window.open('index.html?preview=1','_blank');};
+$('deleteBtn').onclick=()=>{if(selected)removeEntity(selected.id);};
+$('duplicateBtn').onclick=duplicateSelected;
+$('toggleLibrary').onclick=()=>$('library').classList.toggle('open');
+document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>addEntity(b.dataset.add));
+document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{transform.setMode(b.dataset.mode);document.querySelectorAll('[data-mode]').forEach(x=>x.classList.toggle('active',x===b));});
+$('fogColor').onchange=()=>{scene.fog.color.set($('fogColor').value);};
+$('fogDensity').oninput=()=>{scene.fog.density=+$('fogDensity').value;};
+$('ambient').oninput=()=>{scene.children.filter(o=>o.isHemisphereLight).forEach(o=>o.intensity=+$('ambient').value);};
+$('viewport').addEventListener('pointerdown',e=>{if(e.button!==0||e.target.closest('button'))return;const r=renderer.domElement.getBoundingClientRect();pointer.x=((e.clientX-r.left)/r.width)*2-1;pointer.y=-((e.clientY-r.top)/r.height)*2+1;raycaster.setFromCamera(pointer,camera);const hits=raycaster.intersectObjects(Array.from(entities.values()).map(o=>o.mesh),true);if(hits.length){let node=hits[0].object;while(node&&!node.userData.entityId)node=node.parent;selectEntity(node?.userData.entityId||null);}else selectEntity(null);});
+window.addEventListener('keydown',e=>{if(['INPUT','SELECT'].includes(document.activeElement.tagName))return;if(e.code==='KeyW')transform.setMode('translate');if(e.code==='KeyE')transform.setMode('rotate');if(e.code==='KeyR')transform.setMode('scale');if(e.code==='Delete'&&selected)removeEntity(selected.id);if(e.ctrlKey&&e.code==='KeyS'){e.preventDefault();saveJSON();}});
+function resize(){const w=viewport.clientWidth,h=viewport.clientHeight;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h);}
+window.addEventListener('resize',resize);resize();
+function animate(){requestAnimationFrame(animate);orbit.update();renderer.render(scene,camera);}
+animate();
+addEntity('spawn');
+addEntity('platform');
+toast('Редактор готов. Выбери объект и редактируй его параметры.');
+</script>
+</body>
+</html>
