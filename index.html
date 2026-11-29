@@ -82,6 +82,7 @@ let keys={},dashCooldown=0,dashTime=0,shake=0,shakeT=0,slideTimer=0;
 const playerRadius=.38,playerHeight=1.72;
 const mouseSensitivity=.0022;
 const playerSpawn=new THREE.Vector3(0,1.08,-89);
+let playerSpawnYaw=Math.PI;
 const isTouchDevice=matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
 let touchMove={x:0,y:0}, touchLookId=null, stickPointerId=null, lookLastX=0, lookLastY=0;
 let volumetricBeams=[], shadowSpotCount=0;
@@ -358,15 +359,17 @@ function buildJSONLevel(data){
     scene.add(light);skyLights.push(light);
   }
   for(const t of (data.triggers||[])){
-    const p=t.position||{x:0,y:0,z:0},s=t.size||{x:2,y:2,z:2};
-    const box=new THREE.Box3(new THREE.Vector3(p.x-s.x/2,p.y-s.y/2,p.z-s.z/2),new THREE.Vector3(p.x+s.x/2,p.y+s.y/2,p.z+s.z/2));
+    const p=t.position||{x:0,y:0,z:0},s=t.size||{x:2,y:2,z:2},r=t.rotation||{x:0,y:0,z:0};
+    const triggerMesh=new THREE.Mesh(new THREE.BoxGeometry(s.x,s.y,s.z),new THREE.MeshBasicMaterial());
+    triggerMesh.position.set(p.x,p.y,p.z);triggerMesh.rotation.set(THREE.MathUtils.degToRad(r.x||0),THREE.MathUtils.degToRad(r.y||0),THREE.MathUtils.degToRad(r.z||0));triggerMesh.updateMatrixWorld(true);
+    const box=new THREE.Box3().setFromObject(triggerMesh);
     const trigger={box,type:t.triggerType||'finish',value:t.value||''};
     if(trigger.type==='finish')winVolume=box;
     triggerVolumes.push(trigger);
   }
   if(data.spawn&&data.spawn.position){
-    const p=data.spawn.position;playerSpawn.set(p.x||0,p.y??1,p.z||0);
-  }else playerSpawn.set(0,1.08,-89);
+    const p=data.spawn.position;playerSpawn.set(p.x||0,p.y??1,p.z||0);playerSpawnYaw=THREE.MathUtils.degToRad(data.spawn.rotation||0);
+  }else{playerSpawn.set(0,1.08,-89);playerSpawnYaw=Math.PI;}
 }
 function buildLevel(){
   if(activeLevel && activeLevel.format==='descent-level'){
@@ -567,7 +570,7 @@ function restart(){ dead=false; won=false; $('dead').classList.add('hidden'); $(
 function pauseGame(){ if(dead||won) return; paused=true; $('pause').classList.remove('hidden'); if(!isTouchDevice) document.exitPointerLock?.(); }
 function resumeGame(){ paused=false; $('pause').classList.add('hidden'); if(!isTouchDevice){ try { const request=renderer.domElement.requestPointerLock?.(); if(request && typeof request.catch==='function') request.catch(()=>{}); } catch(error) { console.warn('Pointer lock request failed:',error); } } clock.getDelta(); }
 function togglePause(){ paused ? resumeGame() : pauseGame(); }
-function resetPlayer(){ player.position.copy(playerSpawn); velocity.set(0,0,0); yaw=Math.PI; pitch=-0.08; onGround=false; dashCooldown=0; dashTime=0; shake=0; slideTimer=0; touchMove.x=0; touchMove.y=0; $('fade').style.opacity='0'; }
+function resetPlayer(){ player.position.copy(playerSpawn); velocity.set(0,0,0); yaw=playerSpawnYaw; pitch=-0.08; onGround=false; dashCooldown=0; dashTime=0; shake=0; slideTimer=0; touchMove.x=0; touchMove.y=0; $('fade').style.opacity='0'; }
 function getMoveVector(fallbackForward=false){
   // W / stick-up are positive forward. Camera yaw is the only movement reference.
   const forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)).normalize();
