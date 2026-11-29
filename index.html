@@ -406,6 +406,7 @@ function buildJSONLevel(data){
     const p=data.spawn.position;playerSpawn.set(p.x||0,p.y??1,p.z||0);playerSpawnYaw=THREE.MathUtils.degToRad(data.spawn.rotation||0);
   }else{playerSpawn.set(0,1.08,-89);playerSpawnYaw=Math.PI;}
 }
+const fogGLSL=" \n vec3 volumeFog(vec3 color,vec3 origin,vec3 dir,float distanceToSurface,vec3 sun,float time){\n float len=min(distanceToSurface,220.);float stepSize=len/float(FOG_STEPS);\n float trans=1.;vec3 scatter=vec3(0.);\n float phase=.35+.65*pow(max(dot(dir,sun),0.),8.);\n for(int j=0;j<FOG_STEPS;j++){\n vec3 p=origin+dir*(float(j)+.5)*stepSize;\n float drift=sin(p.x*.085+p.z*.041-time*.16)*sin(p.z*.092-p.x*.032+time*.11);\n float density=.0045+.018*exp(-max(p.y+2.,0.)*.13)*(.65+.35*drift);\n float shade=.65+.35*sin(p.x*.035+p.z*.025+time*.045);\n vec3 light=mix(vec3(.40,.56,.69),vec3(1.05,.91,.70),phase*shade);\n float a=1.-exp(-density*stepSize);\n scatter+=trans*a*light;trans*=1.-a;\n }\n return color*trans+scatter;\n }\n";
 function hill(x,z){return 2.8*Math.sin(x*.045)*Math.cos(z*.039)+1.6*Math.cos(x*.073+z*.031)+.8*Math.sin(z*.11);}
 function buildLevel(){
  if(activeLevel && activeLevel.format==='descent-level'){buildJSONLevel(activeLevel);return;}
@@ -417,10 +418,11 @@ function buildLevel(){
  const terrainMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:1});
  cloudSun.value=new THREE.Vector3(0,1,0);cloudEye.value=new THREE.Vector3();
  terrainMat.onBeforeCompile=shader=>{
- shader.uniforms.cloudTime=cloudTime;shader.uniforms.cloudSun=cloudSun;
+ shader.uniforms.cloudTime=cloudTime;shader.uniforms.cloudSun=cloudSun;shader.uniforms.fogEye=cloudEye; shader.defines={...shader.defines,FOG_STEPS:isTouchDevice?5:12};
  shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vCloudWorld;').replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvCloudWorld=(modelMatrix*vec4(transformed,1.0)).xyz;');
  shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
- varying vec3 vCloudWorld;uniform float cloudTime;uniform vec3 cloudSun;
+ varying vec3 vCloudWorld;uniform float cloudTime;uniform vec3 cloudSun;uniform vec3 fogEye;
+ ${fogGLSL}
   float cloudHash(vec3 p){p=fract(p*.3183099+vec3(.1,.2,.3));p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
  float cloudNoise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(cloudHash(i),cloudHash(i+vec3(1,0,0)),f.x),mix(cloudHash(i+vec3(0,1,0)),cloudHash(i+vec3(1,1,0)),f.x),f.y),mix(mix(cloudHash(i+vec3(0,0,1)),cloudHash(i+vec3(1,0,1)),f.x),mix(cloudHash(i+vec3(0,1,1)),cloudHash(i+vec3(1,1,1)),f.x),f.y),f.z);}
  float cloudDensity(vec3 p){return smoothstep(.48,.76,cloudNoise(p)*.65+cloudNoise(p*2.03)*.25+cloudNoise(p*4.1)*.1);}
@@ -436,15 +438,15 @@ function buildLevel(){
  float cloudShade=exp(-cloudDepth*.12);
  reflectedLight.directDiffuse*=mix(.22,1.,cloudShade);
  reflectedLight.directSpecular*=cloudShade;
- `);
+ `).replace('#include <tonemapping_fragment>',`vec3 fogRay=vCloudWorld-fogEye;float fogDist=length(fogRay);gl_FragColor.rgb=volumeFog(gl_FragColor.rgb,fogEye,fogRay/max(fogDist,.001),fogDist,cloudSun,cloudTime);\n#include <tonemapping_fragment>`);
  }; 
  const ground=new THREE.Mesh(geo,terrainMat);ground.receiveShadow=true;ground.castShadow=true;scene.add(ground);
  playerSpawn.set(0,hill(0,0)+.08,0);playerSpawnYaw=Math.PI;
- scene.fog=new THREE.FogExp2(0xa5bdce,.0035);
+ scene.fog=null;
  const sky=new THREE.Mesh(new THREE.SphereGeometry(450,32,20),new THREE.ShaderMaterial({
  side:THREE.BackSide,depthWrite:false,uniforms:{time:{value:0},sunDir:cloudSun,eye:cloudEye},
  vertexShader:`varying vec3 vDir;void main(){vDir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
- fragmentShader:(isTouchDevice?'#define STEPS 8\n':'#define STEPS 18\n')+`varying vec3 vDir;uniform float time;uniform vec3 sunDir;uniform vec3 eye;
+ fragmentShader:(isTouchDevice?'#define STEPS 8\n#define FOG_STEPS 5\n':'#define STEPS 18\n#define FOG_STEPS 12\n')+fogGLSL+`varying vec3 vDir;uniform float time;uniform vec3 sunDir;uniform vec3 eye;
  float hash(vec3 p){p=fract(p*.3183099+vec3(.1,.2,.3));p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
  float noise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);}
  float density(vec3 p){return smoothstep(.48,.76,noise(p)*.65+noise(p*2.03)*.25+noise(p*4.1)*.1);}
@@ -452,6 +454,7 @@ function buildLevel(){
  if(d.y>.035){float t=(35.-eye.y)/d.y;float stepLen=18./max(d.y,.15)/float(STEPS);float trans=1.;vec3 cloud=vec3(0.);
  for(int i=0;i<STEPS;i++){vec3 p=(eye+d*(t+(float(i)+.5)*stepLen)+vec3(time*.65,0.,time*.18))*.055;float den=density(p);float light=clamp(.65+(den-density(p+sunDir*.65))*1.5,.28,1.);float alpha=1.-exp(-den*stepLen*.12);cloud+=trans*alpha*mix(vec3(.43,.53,.65),vec3(1.35,1.28,1.15),light);trans*=1.-alpha;}
  col=mix(col,cloud+col*trans,smoothstep(.035,.15,d.y));}
+ col=volumeFog(col,eye,d, min(220.,45./max(d.y,.05)),sunDir,time);
  gl_FragColor=vec4(col,1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
