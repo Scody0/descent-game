@@ -75,7 +75,7 @@ try {
   postFX={EffectComposer:EC.EffectComposer,RenderPass:RP.RenderPass,SSAOPass:SA.SSAOPass,UnrealBloomPass:UB.UnrealBloomPass,OutputPass:OP.OutputPass,ShaderPass:SP.ShaderPass};
 } catch(error) { console.warn('Post-processing unavailable; using native renderer.',error); }
 const $=id=>document.getElementById(id);
-let scene,camera,renderer,clock,player;let sandbox=false,skyDome=null,daySun=null;
+let scene,camera,renderer,clock,player;let sandbox=false,skyDome=null,daySun=null;const cloudTime={value:0},cloudSun={value:null},cloudEye={value:null};let camRoll=0,camHeight=1.56,camBob=0,camImpact=0,camPhase=0;
 let colliders=[],walkables=[],ramps=[],skyLights=[],triggerVolumes=[],winVolume;
 let activeLevel=null;
 let velocity=new THREE.Vector3();
@@ -138,7 +138,7 @@ function init(){
   scene.add(sun);
 
   buildLevel();
-  if(sandbox){sun.intensity=2.5;scene.children.filter(o=>o.isHemisphereLight).forEach(o=>{o.color.set(0xb9d8ff);o.groundColor.set(0x78805d);o.intensity=1.15;});renderer.toneMappingExposure=1;sun.shadow.camera.far=240;sun.shadow.camera.updateProjectionMatrix();}
+  if(sandbox){sun.intensity=3.1;sun.color.set(0xffedcf);scene.children.filter(o=>o.isHemisphereLight).forEach(o=>{o.color.set(0xb9d8ff);o.groundColor.set(0x78805d);o.intensity=.78;});renderer.toneMappingExposure=1;sun.shadow.camera.far=240;sun.shadow.camera.updateProjectionMatrix();}
 
   if(postFX && !sandbox){
     try{
@@ -414,19 +414,43 @@ function buildLevel(){
  const p=geo.attributes.position,colors=[],lo=new THREE.Color(0x69765a),hi=new THREE.Color(0xa3ad83);
  for(let i=0;i<p.count;i++){const y=hill(p.getX(i),p.getZ(i));p.setY(i,y);const col=lo.clone().lerp(hi,(y+5.2)/10.4);colors.push(col.r,col.g,col.b);}
  geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.computeVertexNormals();
- const ground=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1}));ground.receiveShadow=true;ground.castShadow=true;scene.add(ground);
+ const terrainMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:1});
+ cloudSun.value=new THREE.Vector3(0,1,0);cloudEye.value=new THREE.Vector3();
+ terrainMat.onBeforeCompile=shader=>{
+ shader.uniforms.cloudTime=cloudTime;shader.uniforms.cloudSun=cloudSun;
+ shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vCloudWorld;').replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvCloudWorld=(modelMatrix*vec4(transformed,1.0)).xyz;');
+ shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
+ varying vec3 vCloudWorld;uniform float cloudTime;uniform vec3 cloudSun;
+  float cloudHash(vec3 p){p=fract(p*.3183099+vec3(.1,.2,.3));p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+ float cloudNoise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(cloudHash(i),cloudHash(i+vec3(1,0,0)),f.x),mix(cloudHash(i+vec3(0,1,0)),cloudHash(i+vec3(1,1,0)),f.x),f.y),mix(mix(cloudHash(i+vec3(0,0,1)),cloudHash(i+vec3(1,0,1)),f.x),mix(cloudHash(i+vec3(0,1,1)),cloudHash(i+vec3(1,1,1)),f.x),f.y),f.z);}
+ float cloudDensity(vec3 p){return smoothstep(.48,.76,cloudNoise(p)*.65+cloudNoise(p*2.03)*.25+cloudNoise(p*4.1)*.1);}
+
+ `).replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
+ float cloudDepth=0.;
+ for(int ci=0;ci<4;ci++){
+ float layer=35.+(float(ci)+.5)*4.5;
+ vec3 cp=vCloudWorld+cloudSun*((layer-vCloudWorld.y)/max(cloudSun.y,.15));
+ cp+=vec3(cloudTime*.65,0.,cloudTime*.18);
+ cloudDepth+=cloudDensity(cp*.055)*4.5/max(cloudSun.y,.15);
+ }
+ float cloudShade=exp(-cloudDepth*.12);
+ reflectedLight.directDiffuse*=mix(.22,1.,cloudShade);
+ reflectedLight.directSpecular*=cloudShade;
+ `);
+ }; 
+ const ground=new THREE.Mesh(geo,terrainMat);ground.receiveShadow=true;ground.castShadow=true;scene.add(ground);
  playerSpawn.set(0,hill(0,0)+.08,0);playerSpawnYaw=Math.PI;
  scene.fog=new THREE.FogExp2(0xa5bdce,.0035);
  const sky=new THREE.Mesh(new THREE.SphereGeometry(450,32,20),new THREE.ShaderMaterial({
- side:THREE.BackSide,depthWrite:false,uniforms:{time:{value:0},sunDir:{value:new THREE.Vector3(0,1,0)}},
+ side:THREE.BackSide,depthWrite:false,uniforms:{time:{value:0},sunDir:cloudSun,eye:cloudEye},
  vertexShader:`varying vec3 vDir;void main(){vDir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
- fragmentShader:(isTouchDevice?'#define STEPS 8\n':'#define STEPS 18\n')+`varying vec3 vDir;uniform float time;uniform vec3 sunDir;
+ fragmentShader:(isTouchDevice?'#define STEPS 8\n':'#define STEPS 18\n')+`varying vec3 vDir;uniform float time;uniform vec3 sunDir;uniform vec3 eye;
  float hash(vec3 p){p=fract(p*.3183099+vec3(.1,.2,.3));p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
  float noise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);}
  float density(vec3 p){return smoothstep(.48,.76,noise(p)*.65+noise(p*2.03)*.25+noise(p*4.1)*.1);}
  void main(){vec3 d=normalize(vDir);float h=max(d.y,0.);float s=max(dot(d,sunDir),0.);vec3 col=mix(vec3(.67,.78,.85),vec3(.10,.32,.66),pow(h,.55));col+=vec3(1.,.65,.3)*pow(s,18.)*.25+vec3(5.,4.3,3.)*smoothstep(.9992,.9998,s);
- if(d.y>.035){float t=35./d.y;float stepLen=18./max(d.y,.15)/float(STEPS);float trans=1.;vec3 cloud=vec3(0.);
- for(int i=0;i<STEPS;i++){vec3 p=(d*(t+float(i)*stepLen)+vec3(time*.65,0.,time*.18))*.055;float den=density(p);float light=clamp(.65+(den-density(p+sunDir*.65))*1.5,.28,1.);float alpha=1.-exp(-den*stepLen*.12);cloud+=trans*alpha*mix(vec3(.43,.53,.65),vec3(1.35,1.28,1.15),light);trans*=1.-alpha;}
+ if(d.y>.035){float t=(35.-eye.y)/d.y;float stepLen=18./max(d.y,.15)/float(STEPS);float trans=1.;vec3 cloud=vec3(0.);
+ for(int i=0;i<STEPS;i++){vec3 p=(eye+d*(t+(float(i)+.5)*stepLen)+vec3(time*.65,0.,time*.18))*.055;float den=density(p);float light=clamp(.65+(den-density(p+sunDir*.65))*1.5,.28,1.);float alpha=1.-exp(-den*stepLen*.12);cloud+=trans*alpha*mix(vec3(.43,.53,.65),vec3(1.35,1.28,1.15),light);trans*=1.-alpha;}
  col=mix(col,cloud+col*trans,smoothstep(.035,.15,d.y));}
  gl_FragColor=vec4(col,1.);
  #include <tonemapping_fragment>
@@ -542,7 +566,7 @@ function restart(){ dead=false; won=false; $('dead').classList.add('hidden'); $(
 function pauseGame(){ if(dead||won) return; paused=true; $('pause').classList.remove('hidden'); if(!isTouchDevice) document.exitPointerLock?.(); }
 function resumeGame(){ paused=false; $('pause').classList.add('hidden'); if(!isTouchDevice){ try { const request=renderer.domElement.requestPointerLock?.(); if(request && typeof request.catch==='function') request.catch(()=>{}); } catch(error) { console.warn('Pointer lock request failed:',error); } } clock.getDelta(); }
 function togglePause(){ paused ? resumeGame() : pauseGame(); }
-function resetPlayer(){ player.position.copy(playerSpawn); velocity.set(0,0,0); yaw=playerSpawnYaw; pitch=-0.08; onGround=false; dashCooldown=0; dashTime=0; shake=0; slideTimer=0; touchMove.x=0; touchMove.y=0; $('fade').style.opacity='0'; }
+function resetPlayer(){ camRoll=0;camHeight=1.56;camBob=0;camImpact=0;camPhase=0;if(camera){camera.fov=78;camera.updateProjectionMatrix();} player.position.copy(playerSpawn); velocity.set(0,0,0); yaw=playerSpawnYaw; pitch=-0.08; onGround=false; dashCooldown=0; dashTime=0; shake=0; slideTimer=0; touchMove.x=0; touchMove.y=0; $('fade').style.opacity='0'; }
 function getMoveVector(fallbackForward=false){
   // W / stick-up are positive forward. Camera yaw is the only movement reference.
   const forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)).normalize();
@@ -593,7 +617,7 @@ function resolveHorizontalAxis(axis,delta){
 }
 function resolveVertical(oldY,newY){
   const x=player.position.x,z=player.position.z;
-  if(sandbox){const top=hill(x,z);if(velocity.y<=0&&(newY<=top||(onGround&&oldY-top<.22))){player.position.y=top;velocity.y=0;onGround=true;}else{player.position.y=newY;onGround=false;}return;}
+  if(sandbox){const top=hill(x,z);if(velocity.y<=0&&(newY<=top||(onGround&&oldY-top<.22))){if(!onGround)camImpact=Math.min(.24,Math.max(0,-velocity.y-3)*.012);player.position.y=top;velocity.y=0;onGround=true;}else{player.position.y=newY;onGround=false;}return;}
   if(velocity.y<=0){
     let landing=-Infinity;
     for(const mesh of walkables){
@@ -608,6 +632,7 @@ function resolveVertical(oldY,newY){
       if(oldY>=top-.12 && newY<=top+.05 && top>landing) landing=top;
     }
     if(landing>-Infinity){
+      if(!onGround)camImpact=Math.min(.24,Math.max(0,-velocity.y-3)*.012);
       player.position.y=landing;
       velocity.y=0;
       onGround=true;
@@ -687,14 +712,20 @@ function update(dt){
   const speed=Math.hypot(velocity.x,velocity.z)*3.6;
   $('status').textContent=`${onGround?(sliding?'SLIDE':sprint?'SPRINT':'MOVE'):'AIR'}  ${Math.round(speed)} KM/H`;
 
+  const blend=1-Math.exp(-dt*9);
+  const lateral=velocity.x*Math.cos(yaw)-velocity.z*Math.sin(yaw);
+  camRoll=THREE.MathUtils.lerp(camRoll,THREE.MathUtils.clamp(-lateral*.004,-.065,.065),blend);
+  camHeight=THREE.MathUtils.lerp(camHeight,sliding&&onGround?1.05:1.56,blend);
+  camPhase+=dt*Math.min(18,Math.hypot(velocity.x,velocity.z)*1.5);
+  camBob=THREE.MathUtils.lerp(camBob,onGround?Math.sin(camPhase)*Math.min(speed/550,.065):0,blend);
+  camImpact*=Math.exp(-dt*9);
+  const targetFov=78+Math.min(12,speed*.10)+(dashTime>0?7:0);
+  camera.fov=THREE.MathUtils.lerp(camera.fov,targetFov,blend);camera.updateProjectionMatrix();
   camera.position.copy(player.position);
-  camera.position.y+=1.56;
-  const bob=onGround?Math.sin(clock.elapsedTime*10)*Math.min(speed/360,.045):0;
-  camera.position.y+=bob+Math.sin(shakeT*42)*shake*.085;
-  camera.position.x+=Math.cos(shakeT*34)*shake*.055;
-  // No auto-yaw or auto-roll: camera orientation changes only from mouse / touch look.
+  camera.position.y+=camHeight+camBob-camImpact+Math.sin(shakeT*42)*shake*.055;
+  camera.position.x+=Math.cos(shakeT*34)*shake*.035;
   camera.rotation.order='YXZ';
-  camera.rotation.set(pitch,yaw,0);
+  camera.rotation.set(pitch,yaw,camRoll);
   $('fade').style.opacity=sandbox?'0':String(.035*Math.max(0,1-Math.abs(player.position.z-96)/80));
 }
 
@@ -703,7 +734,7 @@ function animate(){
   const dt=Math.min(.025,clock.getDelta());
   for(const timeUniform of volumetricBeams) timeUniform.value=clock.elapsedTime;
   update(dt);
-  if(skyDome){const t=clock.elapsedTime;const angle=t*.008;const dir=new THREE.Vector3(Math.cos(angle)*.65,.65+.22*Math.sin(angle),Math.sin(angle)*.65).normalize();skyDome.position.copy(camera.position);skyDome.material.uniforms.time.value=t;skyDome.material.uniforms.sunDir.value.copy(dir);daySun.target.position.set(player.position.x,0,player.position.z);daySun.position.copy(daySun.target.position).addScaledVector(dir,100);daySun.target.updateMatrixWorld();}
+  if(skyDome){const t=clock.elapsedTime;const angle=t*.008;const dir=new THREE.Vector3(Math.cos(angle)*.65,.65+.22*Math.sin(angle),Math.sin(angle)*.65).normalize();skyDome.position.copy(camera.position);skyDome.material.uniforms.time.value=t;cloudTime.value=t;cloudEye.value.copy(camera.position);skyDome.material.uniforms.sunDir.value.copy(dir);daySun.target.position.set(player.position.x,0,player.position.z);daySun.position.copy(daySun.target.position).addScaledVector(dir,100);daySun.target.updateMatrixWorld();}
   if(composer) composer.render(); else renderer.render(scene,camera);
 }
 function onResize(){
