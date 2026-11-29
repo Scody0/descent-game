@@ -15,6 +15,8 @@ h1{font-size:clamp(40px,8vw,80px);line-height:.95;margin:0 0 16px;letter-spacing
 p{line-height:1.6;color:#ced6d2}
 button{width:100%;padding:16px 18px;border:1px solid rgba(255,255,255,.35);background:#94aca5;color:#071012;font-weight:800;letter-spacing:.12em;cursor:pointer}
 button:hover{background:#b8cdc7}
+.editorLink{display:block;margin-top:12px;text-align:center;color:#a8c1b7;font:11px monospace;letter-spacing:.12em;text-decoration:none;padding:10px;border:1px solid rgba(255,255,255,.16)}
+.editorLink:hover{background:rgba(150,185,170,.12);color:#e7f0eb}
 #hud{position:fixed;left:16px;top:14px;z-index:5;pointer-events:none;font:12px/1.5 monospace;color:#dbe4df;text-shadow:0 2px 10px rgba(0,0,0,.6)}
 #hud .chip{display:inline-block;padding:6px 10px;background:rgba(10,14,16,.42);border:1px solid rgba(255,255,255,.12);margin-bottom:5px}
 #pauseQuick{position:fixed;right:max(14px,env(safe-area-inset-right));top:max(14px,env(safe-area-inset-top));z-index:7;width:42px;height:42px;padding:0;border-radius:12px;background:rgba(10,14,16,.45);border:1px solid rgba(255,255,255,.2);color:#eef4f1;backdrop-filter:blur(10px);display:none}
@@ -39,7 +41,7 @@ button:hover{background:#b8cdc7}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 </head>
 <body>
-<div id="overlay"><div class="panel"><div class="sub">Brutalist Movement Build</div><h1>DESCENT</h1><p>Переделанная версия с более логичной архитектурой: стартовая площадь, центральный атриум, боковые обходы, верхние мосты и финальная камера света. Без хаотичного летающего мусора.</p><p><b>ПК:</b> WASD — движение · мышь — обзор · Space — прыжок · Shift — скольжение · Ctrl — ускорение · E — деш<br><b>Телефон:</b> левый стик — движение · свайп правой частью экрана — обзор · кнопки справа — действия</p><button id="startBtn">СТАРТ</button></div></div>
+<div id="overlay"><div class="panel"><div class="sub">Brutalist Movement Build</div><h1>DESCENT</h1><p>Переделанная версия с более логичной архитектурой: стартовая площадь, центральный атриум, боковые обходы, верхние мосты и финальная камера света. Без хаотичного летающего мусора.</p><p><b>ПК:</b> WASD — движение · мышь — обзор · Space — прыжок · Shift — скольжение · Ctrl — ускорение · E — деш<br><b>Телефон:</b> левый стик — движение · свайп правой частью экрана — обзор · кнопки справа — действия</p><button id="startBtn">СТАРТ</button><a class="editorLink" href="editor.html">ОТКРЫТЬ РЕДАКТОР УРОВНЕЙ ↗</a></div></div>
 <div id="pause" class="hidden"><div class="panel"><div class="sub">Pause</div><h1 style="font-size:48px">ПАУЗА</h1><p>Нажми продолжить, чтобы вернуться в комплекс.</p><button id="resumeBtn">ПРОДОЛЖИТЬ</button></div></div>
 <div id="win" class="hidden"><div class="panel"><div class="sub">Route complete</div><h1 style="font-size:48px">ФИНИШ</h1><p>Ты добрался до светового зала в конце комплекса.</p><button id="againBtn">ЕЩЁ РАЗ</button></div></div>
 <div id="dead" class="hidden"><div class="panel"><div class="sub">Void</div><h1 style="font-size:48px">ПАДЕНИЕ</h1><p>Ты сорвался в бездну за пределами уровня.</p><button id="retryBtn">ЗАНОВО</button></div></div>
@@ -58,9 +60,21 @@ try {
     throw secondError;
   }
 }
+let postFX=null,composer=null;
+try {
+  const [EC,RP,SA,UB,OP]=await Promise.all([
+    import('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/postprocessing/EffectComposer.js'),
+    import('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/postprocessing/RenderPass.js'),
+    import('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/postprocessing/SSAOPass.js'),
+    import('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/postprocessing/UnrealBloomPass.js'),
+    import('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/postprocessing/OutputPass.js')
+  ]);
+  postFX={EffectComposer:EC.EffectComposer,RenderPass:RP.RenderPass,SSAOPass:SA.SSAOPass,UnrealBloomPass:UB.UnrealBloomPass,OutputPass:OP.OutputPass};
+} catch(error) { console.warn('Post-processing unavailable; using native renderer.',error); }
 const $=id=>document.getElementById(id);
 let scene,camera,renderer,clock,player;
-let colliders=[],walkables=[],ramps=[],skyLights=[],winVolume;
+let colliders=[],walkables=[],ramps=[],skyLights=[],triggerVolumes=[],winVolume;
+let activeLevel=null;
 let velocity=new THREE.Vector3();
 let yaw=Math.PI,pitch=-0.12,onGround=false,paused=true,dead=false,won=false;
 let keys={},dashCooldown=0,dashTime=0,shake=0,shakeT=0,slideTimer=0;
@@ -121,6 +135,18 @@ function init(){
 
   buildLevel();
 
+  if(postFX && !isTouchDevice){
+    try{
+      composer=new postFX.EffectComposer(renderer);
+      composer.addPass(new postFX.RenderPass(scene,camera));
+      const ssao=new postFX.SSAOPass(scene,camera,innerWidth,innerHeight);
+      ssao.kernelRadius=12;ssao.minDistance=.002;ssao.maxDistance=.16;
+      composer.addPass(ssao);
+      composer.addPass(new postFX.UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),.2,.5,.86));
+      composer.addPass(new postFX.OutputPass());
+    }catch(error){composer=null;console.warn('Post FX setup failed:',error);}
+  }
+
   player=new THREE.Object3D();
   scene.add(player);
   resetPlayer();
@@ -130,26 +156,70 @@ function init(){
   animate();
 }
 
-function mConcrete(hex){return new THREE.MeshStandardMaterial({color:hex,roughness:.92,metalness:.02})}
+let concreteMap=null,concreteBump=null;
+function getConcreteMaps(){
+  if(concreteMap) return;
+  const canvas=document.createElement('canvas');canvas.width=512;canvas.height=512;
+  const ctx=canvas.getContext('2d');ctx.fillStyle='#969b98';ctx.fillRect(0,0,512,512);
+  const image=ctx.getImageData(0,0,512,512),data=image.data;
+  for(let i=0;i<data.length;i+=4){
+    const n=(Math.random()-.5)*38;
+    data[i]=Math.max(0,Math.min(255,151+n));
+    data[i+1]=Math.max(0,Math.min(255,155+n));
+    data[i+2]=Math.max(0,Math.min(255,151+n));
+  }
+  ctx.putImageData(image,0,0);
+  for(let i=0;i<2600;i++){
+    const x=Math.random()*512,y=Math.random()*512,r=Math.random()*2.2;
+    ctx.fillStyle=Math.random()>.5?'rgba(31,38,36,.13)':'rgba(245,245,238,.13)';
+    ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();
+  }
+  for(let i=0;i<32;i++){
+    const x=Math.random()*512;ctx.strokeStyle='rgba(35,42,40,'+(Math.random()*.13)+')';
+    ctx.lineWidth=Math.random()*2+.25;ctx.beginPath();ctx.moveTo(x,Math.random()*512);
+    ctx.lineTo(x+(Math.random()-.5)*10,512);ctx.stroke();
+  }
+  concreteMap=new THREE.CanvasTexture(canvas);
+  concreteMap.wrapS=concreteMap.wrapT=THREE.RepeatWrapping;
+  concreteMap.repeat.set(2.5,2.5);concreteMap.colorSpace=THREE.SRGBColorSpace;
+  concreteBump=concreteMap.clone();concreteBump.colorSpace=THREE.NoColorSpace;
+}
+function mConcrete(hex,roughness=.92,metalness=.025){
+  getConcreteMaps();
+  return new THREE.MeshStandardMaterial({color:hex,map:concreteMap,bumpMap:concreteBump,bumpScale:.105,roughness,metalness});
+}
 const MAT={
   dark:mConcrete(0x232a2c), mid:mConcrete(0x4f5959), light:mConcrete(0x7d8784), accent:mConcrete(0x9ca7a2), red:new THREE.MeshStandardMaterial({color:0x6e3631,emissive:0x310d0b,emissiveIntensity:.8,roughness:.85}),
-  glow:new THREE.MeshBasicMaterial({color:0xdfe9e0})
+  glow:new THREE.MeshStandardMaterial({color:0xdfe9e0,emissive:0x879c91,emissiveIntensity:.65,roughness:.4})
 };
 
 try {
+  const params=new URLSearchParams(location.search);
+  if(params.has('preview')){
+    const saved=localStorage.getItem('descent_level_preview');
+    if(saved) activeLevel=JSON.parse(saved);
+  }
+  const levelUrl=params.get('level');
+  if(levelUrl){
+    const response=await fetch(levelUrl);
+    if(!response.ok) throw new Error('Не удалось загрузить JSON уровня: '+response.status);
+    activeLevel=await response.json();
+  }
   init();
 } catch (error) {
   showStartupError(error);
 }
 
 
-function addBox({x=0,y=0,z=0,w=1,h=1,d=1,mat=MAT.mid,walkable=true,collide=true,shadow=true}){
+function addBox({x=0,y=0,z=0,w=1,h=1,d=1,mat=MAT.mid,walkable=true,collide=true,shadow=true,rx=0,ry=0,rz=0}){
   const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
   mesh.position.set(x,y,z);
+  mesh.rotation.set(rx,ry,rz);
   mesh.castShadow=shadow; mesh.receiveShadow=shadow;
   scene.add(mesh);
+  mesh.updateMatrixWorld(true);
   if(collide){
-    mesh.userData.box=new THREE.Box3().setFromCenterAndSize(mesh.position.clone(),new THREE.Vector3(w,h,d));
+    mesh.userData.box=new THREE.Box3().setFromObject(mesh);
     colliders.push(mesh);
   }
   if(walkable){ mesh.userData.box=new THREE.Box3().setFromObject(mesh); walkables.push(mesh); }
@@ -236,7 +306,72 @@ function getRampTopAt(mesh,x,z){
 }
 function addColumn(x,y,z,w,h,d,mat=MAT.mid){ return addBox({x,y:y+h/2,z,w,h,d,mat,walkable:false}); }
 
+function buildJSONLevel(data){
+  colliders=[];walkables=[];ramps=[];skyLights=[];triggerVolumes=[];winVolume=null;
+  const env=data.environment||{};
+  if(env.fogColor){scene.fog.color.set(env.fogColor);scene.background.set(env.fogColor);}
+  if(Number.isFinite(env.fogDensity))scene.fog.density=env.fogDensity;
+  if(Number.isFinite(env.ambient))scene.add(new THREE.HemisphereLight(0x9dbab4,0x151a1b,env.ambient));
+  const materials={};
+  const makeLevelMat=o=>{
+    const key=[o.material,o.color,o.roughness,o.metalness].join('|');
+    if(materials[key])return materials[key];
+    if(o.material==='concrete'||o.material==='dark')return materials[key]=mConcrete(o.color||'#78827f',o.roughness??.88,o.metalness??.03);
+    const mat=new THREE.MeshStandardMaterial({color:o.color||'#78827f',roughness:o.roughness??.75,metalness:o.metalness??.08});
+    if(o.material==='emissive'){mat.emissive=new THREE.Color(o.color||'#d4e8dd');mat.emissiveIntensity=1.15;}
+    return materials[key]=mat;
+  };
+  const addRuntimeMesh=o=>{
+    const p=o.position||{x:0,y:0,z:0},r=o.rotation||{x:0,y:0,z:0},s=o.size||{x:2,y:2,z:2};
+    const mat=makeLevelMat(o);
+    if(o.geometry==='ramp'){
+      const ramp=addRamp({x:p.x,y:p.y,z:p.z,w:s.x,h:s.y,d:s.z,axis:'z',mat});
+      ramp.rotation.y=THREE.MathUtils.degToRad(r.y||0);
+      ramp.updateMatrixWorld(true);
+      return ramp;
+    }
+    let geo;
+    if(o.geometry==='sphere')geo=new THREE.SphereGeometry(.5,32,20);
+    else if(o.geometry==='cylinder'||o.geometry==='column')geo=new THREE.CylinderGeometry(.5,.5,1,24,1);
+    else geo=new THREE.BoxGeometry(1,1,1);
+    const mesh=new THREE.Mesh(geo,mat);
+    mesh.position.set(p.x,p.y,p.z);
+    mesh.rotation.set(THREE.MathUtils.degToRad(r.x||0),THREE.MathUtils.degToRad(r.y||0),THREE.MathUtils.degToRad(r.z||0));
+    mesh.scale.set(s.x,s.y,s.z);mesh.castShadow=true;mesh.receiveShadow=true;scene.add(mesh);
+    mesh.updateMatrixWorld(true);
+    if(o.collision!==false){mesh.userData.box=new THREE.Box3().setFromObject(mesh);colliders.push(mesh);}
+    if(o.walkable!==false){mesh.userData.box=new THREE.Box3().setFromObject(mesh);walkables.push(mesh);}
+    return mesh;
+  };
+  for(const o of (data.objects||[]))addRuntimeMesh(o);
+  for(const l of (data.lights||[])){
+    const p=l.position||{x:0,y:5,z:0},color=new THREE.Color(l.color||'#d5e8df');
+    let light;
+    if(l.lightType==='spot'){
+      light=new THREE.SpotLight(color,l.intensity??18,l.distance??30,THREE.MathUtils.degToRad(l.angle??38),.45,2);
+      light.target.position.set(p.x,p.y-5,p.z-2);scene.add(light.target);
+    }else if(l.lightType==='directional')light=new THREE.DirectionalLight(color,l.intensity??2);
+    else light=new THREE.PointLight(color,l.intensity??18,l.distance??30,2);
+    light.position.set(p.x,p.y,p.z);
+    if(l.castShadow){light.castShadow=true;light.shadow.mapSize.set(1024,1024);}
+    scene.add(light);skyLights.push(light);
+  }
+  for(const t of (data.triggers||[])){
+    const p=t.position||{x:0,y:0,z:0},s=t.size||{x:2,y:2,z:2};
+    const box=new THREE.Box3(new THREE.Vector3(p.x-s.x/2,p.y-s.y/2,p.z-s.z/2),new THREE.Vector3(p.x+s.x/2,p.y+s.y/2,p.z+s.z/2));
+    const trigger={box,type:t.triggerType||'finish',value:t.value||''};
+    if(trigger.type==='finish')winVolume=box;
+    triggerVolumes.push(trigger);
+  }
+  if(data.spawn&&data.spawn.position){
+    const p=data.spawn.position;playerSpawn.set(p.x||0,p.y??1,p.z||0);
+  }else playerSpawn.set(0,1.08,-89);
+}
 function buildLevel(){
+  if(activeLevel && activeLevel.format==='descent-level'){
+    buildJSONLevel(activeLevel);
+    return;
+  }
   // Base terrain / abyss boundary
   const base=new THREE.Mesh(new THREE.PlaneGeometry(260,260),new THREE.MeshStandardMaterial({color:0x121719,roughness:1}));
   base.rotation.x=-Math.PI/2; base.position.y=-18; base.receiveShadow=true; scene.add(base);
@@ -553,7 +688,13 @@ function update(dt){
   }
 
   if(player.position.y<-28){dead=true;paused=true;$('dead').classList.remove('hidden');if(!isTouchDevice)document.exitPointerLock?.();return;}
-  if(winVolume.containsPoint(player.position)){won=true;paused=true;$('win').classList.remove('hidden');if(!isTouchDevice)document.exitPointerLock?.();return;}
+  if(winVolume && winVolume.containsPoint(player.position)){won=true;paused=true;$('win').classList.remove('hidden');if(!isTouchDevice)document.exitPointerLock?.();return;}
+  for(const trigger of triggerVolumes){
+    if(!trigger.box.containsPoint(player.position)) continue;
+    if(trigger.type==='finish'){won=true;paused=true;$('win').classList.remove('hidden');if(!isTouchDevice)document.exitPointerLock?.();return;}
+    if(trigger.type==='death'){dead=true;paused=true;$('dead').classList.remove('hidden');if(!isTouchDevice)document.exitPointerLock?.();return;}
+    if(trigger.type==='checkpoint'){playerSpawn.copy(trigger.spawn||player.position);trigger.box.makeEmpty();}
+  }
 
   const speed=Math.hypot(velocity.x,velocity.z)*3.6;
   $('status').textContent=`${onGround?(sliding?'SLIDE':sprint?'SPRINT':'MOVE'):'AIR'}  ${Math.round(speed)} KM/H`;
@@ -574,9 +715,13 @@ function animate(){
   const dt=Math.min(.025,clock.getDelta());
   for(const timeUniform of volumetricBeams) timeUniform.value=clock.elapsedTime;
   update(dt);
-  renderer.render(scene,camera);
+  if(composer) composer.render(); else renderer.render(scene,camera);
 }
-function onResize(){ camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight); }
+function onResize(){
+  camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+  if(composer) composer.setSize(innerWidth,innerHeight);
+}
 </script>
 </body>
 </html>
