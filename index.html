@@ -71,11 +71,6 @@ const isTouchDevice=matchMedia('(pointer:coarse)').matches || 'ontouchstart' in 
 let touchMove={x:0,y:0}, touchLookId=null, stickPointerId=null, lookLastX=0, lookLastY=0;
 if(isTouchDevice) document.body.classList.add('mobile');
 
-try {
-  init();
-} catch (error) {
-  showStartupError(error);
-}
 
 function showStartupError(error){
   console.error('DESCENT startup error:', error);
@@ -139,6 +134,13 @@ const MAT={
   dark:mConcrete(0x232a2c), mid:mConcrete(0x4f5959), light:mConcrete(0x7d8784), accent:mConcrete(0x9ca7a2), red:new THREE.MeshStandardMaterial({color:0x6e3631,emissive:0x310d0b,emissiveIntensity:.8,roughness:.85}),
   glow:new THREE.MeshBasicMaterial({color:0xdfe9e0})
 };
+
+try {
+  init();
+} catch (error) {
+  showStartupError(error);
+}
+
 
 function addBox({x=0,y=0,z=0,w=1,h=1,d=1,mat=MAT.mid,walkable=true,collide=true,shadow=true}){
   const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
