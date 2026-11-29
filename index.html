@@ -20,8 +20,8 @@
 import * as THREE from 'three';
 const $=id=>document.getElementById(id);
 let scene,camera,renderer,clock,terrain,player,velocity=new THREE.Vector3(),yaw=0,pitch=-.18,onGround=false,dead=false,won=false,paused=false,sliding=false,dashTime=0,dashCooldown=0,jumpHold=false,keys={},gray=0,audio=null,hp=100,damageFlash=0,lastDamageAt=-99,touchMove={x:0,y:0},touchLook=null,renderTarget,postScene,postCamera,postMaterial;
-const WORLD=500,HEIGHT=145;let iceZones=[];const groundRay=new THREE.Raycaster();
-function surfaceAt(x,z){if(!terrain)return heightAt(x,z);groundRay.set(new THREE.Vector3(x,HEIGHT+110,z),new THREE.Vector3(0,-1,0));const hit=groundRay.intersectObject(terrain,false)[0];return hit?hit.point.y:heightAt(x,z)}
+const WORLD=500,HEIGHT=145;let iceZones=[],walkableMeshes=[],wallMeshes=[],bouncePads=[],wallRay=new THREE.Raycaster(),wallRunSide=0,wallRunTimer=0,shakePower=0,shakeClock=0,landingPulse=0;const groundRay=new THREE.Raycaster();
+function surfaceAt(x,z){if(!terrain)return heightAt(x,z);groundRay.set(new THREE.Vector3(x,HEIGHT+110,z),new THREE.Vector3(0,-1,0));const hit=groundRay.intersectObjects(walkableMeshes.length?walkableMeshes:[terrain],false)[0];return hit?hit.point.y:heightAt(x,z)}
 function heightAt(x,z){
  const progress=THREE.MathUtils.clamp((z+WORLD*.44)/(WORLD*.88),0,1);
  const ridge=Math.sin(x*.021+Math.sin(z*.014)*1.3)*13+Math.sin(z*.031)*7;
@@ -33,7 +33,7 @@ function heightAt(x,z){
  return Math.max(1,HEIGHT-Math.pow(progress,.82)*HEIGHT+ridge+channels+terraces-canyon+brokenRidges-shoulders);
 }
 function init(){
- scene=new THREE.Scene();scene.background=new THREE.Color(0x879b9a);scene.fog=new THREE.FogExp2(0x879b9a,.0027);
+ scene=new THREE.Scene();scene.background=new THREE.Color(0x777b7b);scene.fog=new THREE.FogExp2(0x777b7b,.0018);
  camera=new THREE.PerspectiveCamera(76,innerWidth/innerHeight,.1,650);
  renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance'});renderer.setPixelRatio(1);renderer.setSize(innerWidth,innerHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;document.body.appendChild(renderer.domElement);
  renderTarget=new THREE.WebGLRenderTarget(Math.max(320,Math.floor(innerWidth*.62)),Math.max(200,Math.floor(innerHeight*.62)),{minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter,depthBuffer:true});
@@ -44,21 +44,51 @@ function init(){
 #include <tonemapping_fragment>
 #include <colorspace_fragment>}`,toneMapped:false});
  postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),postMaterial));
- scene.add(new THREE.HemisphereLight(0xc8e0e5,0x343c31,1.45));const sun=new THREE.DirectionalLight(0xffe3bd,2.5);sun.position.set(-80,130,-40);scene.add(sun);
+ scene.add(new THREE.HemisphereLight(0xd2d2cf,0x282a2a,1.35));const sun=new THREE.DirectionalLight(0xe0e0dc,2.0);sun.position.set(-80,130,-40);scene.add(sun);
  const geo=new THREE.PlaneGeometry(WORLD,WORLD,150,150);geo.rotateX(-Math.PI/2);const p=geo.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i);p.setY(i,heightAt(x,z));}geo.computeVertexNormals();
- const colors=[];for(let i=0;i<p.count;i++){const y=p.getY(i);let c=new THREE.Color(y>85?0xbcc6c1:y>58?0x777f75:y>28?0x656c58:0x4b5b48);const n=.88+Math.random()*.22;c.multiplyScalar(n);colors.push(c.r,c.g,c.b)}geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
- terrain=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:1}));terrain.position.z=0;scene.add(terrain);
- // Rock formations and ledges, placed on the mountain surface.
- for(let i=0;i<150;i++){let x=(Math.random()-.5)*210,z=-190+Math.random()*410,y=heightAt(x,z);let r=1.2+Math.random()*4;const rock=new THREE.Mesh(new THREE.DodecahedronGeometry(r,0),new THREE.MeshStandardMaterial({color:[0x555b55,0x74766d,0x8c9088,0x4a514d][i%4],flatShading:true,roughness:1}));rock.position.set(x,y+r*.55,z);rock.rotation.set(Math.random(),Math.random()*3,Math.random());rock.scale.set(1+Math.random(),.55+Math.random()*.8,1+Math.random());scene.add(rock)}
- // Tall pine silhouettes around the route.
- for(let i=0;i<65;i++){let x=(Math.random()-.5)*230,z=-170+Math.random()*380,y=heightAt(x,z),h=4+Math.random()*9;const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.18,.32,h*.3,5),new THREE.MeshStandardMaterial({color:0x51463a,flatShading:true}));trunk.position.set(x,y+h*.15,z);scene.add(trunk);const crown=new THREE.Mesh(new THREE.ConeGeometry(h*.32,h,5),new THREE.MeshStandardMaterial({color:0x263d35,flatShading:true}));crown.position.set(x,y+h*.62,z);scene.add(crown)}
- // Blue-white ice sheets mark fast, slippery shortcuts through the middle slopes.
- iceZones=[];
- for(let i=0;i<28;i++){const x=(Math.random()-.5)*165,z=-155+Math.random()*330,r=4+Math.random()*8,y=heightAt(x,z);const g=new THREE.CircleGeometry(1,7);g.rotateX(-Math.PI/2);const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:0x8caeb5,roughness:.38,metalness:.05,flatShading:true,transparent:true,opacity:.88}));m.position.set(x,y+.12,z);m.scale.set(r*1.35,r*2.0,1);scene.add(m);iceZones.push({x,z,r:r*1.5});}
- // A few fallen trunks and rock spines make the route feel less like an empty plane.
- for(let i=0;i<18;i++){const x=(Math.random()-.5)*185,z=-130+Math.random()*300,y=heightAt(x,z)+.8;const log=new THREE.Mesh(new THREE.CylinderGeometry(.35,.48,5+Math.random()*5,6),new THREE.MeshStandardMaterial({color:0x514638,flatShading:true}));log.position.set(x,y,z);log.rotation.set(Math.PI/2+(Math.random()-.5)*.4,Math.random()*Math.PI,Math.random());scene.add(log);}
+ const colors=[];for(let i=0;i<p.count;i++){const y=p.getY(i);let c=new THREE.Color(y>85?0xb8b9b5:y>58?0x858783:y>28?0x696b68:0x4c4f4d);const n=.88+Math.random()*.22;c.multiplyScalar(n);colors.push(c.r,c.g,c.b)}geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+ terrain=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:1}));terrain.position.z=0;scene.add(terrain);walkableMeshes=[terrain];
+ // BRUTALIST DESCENT: monolithic concrete architecture, stepped plazas and sheer walls.
+ const concrete=[0x777a78,0x8b8d89,0x5d605e,0xa0a09b,0x686b69];
+ const matConcrete=concrete.map(color=>new THREE.MeshStandardMaterial({color,roughness:.96,metalness:0,flatShading:true}));
+ function block(x,z,w,h,d,materialIndex=0,top=true){
+   const y=surfaceAtBase(x,z)+h*.5;
+   const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),matConcrete[materialIndex%matConcrete.length]);
+   mesh.position.set(x,y,z);scene.add(mesh);
+   wallMeshes.push(mesh);if(top)walkableMeshes.push(mesh);
+   return mesh;
+ }
+ function surfaceAtBase(x,z){return heightAt(x,z);}
+ // Massive monoliths flank the route, with walkable roofs and terraces.
+ const monuments=[
+  [-34,-174,18,34,15,0], [31,-151,13,46,18,2], [-18,-112,28,11,17,1],
+  [43,-83,16,28,13,0], [-48,-47,20,39,16,2], [9,-14,30,9,22,3],
+  [54,24,18,33,17,1], [-29,58,24,18,18,0], [14,94,16,42,14,2],
+  [-57,132,22,30,18,1], [42,169,30,14,20,3]
+ ];
+ for(const [x,z,w,h,d,m] of monuments)block(x,z,w,h,d,m);
+ // Tall blade walls create parkour corridors; some have offset ledges to wall-run between.
+ for(let i=0;i<13;i++){
+   const z=-180+i*29,side=i%2===0?-1:1,x=side*(24+(i%3)*8),y=heightAt(x,z);
+   const wall=new THREE.Mesh(new THREE.BoxGeometry(2.4,15+(i%4)*4,20),matConcrete[(i+1)%5]);
+   wall.position.set(x,y+8,z);wall.rotation.y=(i%2?-.12:.12);scene.add(wall);wallMeshes.push(wall);
+   const ledge=new THREE.Mesh(new THREE.BoxGeometry(12,2.2,7),matConcrete[(i+2)%5]);
+   ledge.position.set(-side*9,y+5+(i%3)*2,z+8);scene.add(ledge);wallMeshes.push(ledge);walkableMeshes.push(ledge);
+ }
+ // Stepped concrete bridges and suspended platforms.
+ for(let i=0;i<10;i++){
+   const z=-160+i*34,x=Math.sin(i*1.7)*30,y=heightAt(x,z)+7+(i%3)*3;
+   const platform=new THREE.Mesh(new THREE.BoxGeometry(15+(i%2)*5,2.4,9),matConcrete[i%5]);
+   platform.position.set(x,y,z);platform.rotation.y=(i%2)*.18;scene.add(platform);walkableMeshes.push(platform);wallMeshes.push(platform);
+   if(i===2||i===6||i===9)bouncePads.push({x,z,y:y+1.2,w:15,d:9});
+ }
+ // Brutalist pylons, broken lintels and isolated blocks silhouette the skyline.
+ for(let i=0;i<24;i++){
+   const x=(Math.random()-.5)*190,z=-205+Math.random()*400,y=heightAt(x,z),w=3+Math.random()*7,h=10+Math.random()*35,d=3+Math.random()*8;
+   const p=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),matConcrete[i%5]);p.position.set(x,y+h*.5,z);p.rotation.y=(Math.random()-.5)*.3;scene.add(p);wallMeshes.push(p);
+ }
  // distant mountain silhouettes
- for(let i=0;i<9;i++){let x=-220+i*55,z=285,h=65+Math.random()*45;const m=new THREE.Mesh(new THREE.ConeGeometry(35,h,5),new THREE.MeshStandardMaterial({color:0x657c7c,flatShading:true}));m.position.set(x,h*.35,z);scene.add(m)}
+ for(let i=0;i<11;i++){let x=-240+i*48,z=290,h=70+Math.random()*55;const m=new THREE.Mesh(new THREE.BoxGeometry(34+Math.random()*18,h,28+Math.random()*20),matConcrete[i%5]);m.position.set(x,h*.5,z);scene.add(m)}
  player=new THREE.Object3D();scene.add(player);reset();
  clock=new THREE.Clock();window.addEventListener('resize',resize);document.addEventListener('keydown',e=>{keys[e.code]=true;if(['Space','ArrowUp','ArrowDown'].includes(e.code))e.preventDefault();if(e.code==='Space'&&!e.repeat)jumpHold=true;if(e.code==='KeyE'&&!e.repeat)dash()});document.addEventListener('keyup',e=>{keys[e.code]=false;if(e.code==='Space')jumpHold=false});document.addEventListener('mousemove',e=>{if(document.pointerLockElement===renderer.domElement&&!paused){yaw-=e.movementX*.0022;pitch-=e.movementY*.0022;pitch=THREE.MathUtils.clamp(pitch,-1.25,.8)}});
  renderer.domElement.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&$('hud').style.display==='block'&&!paused){touchLook={id:e.pointerId,x:e.clientX,y:e.clientY};renderer.domElement.setPointerCapture(e.pointerId)}});
@@ -75,39 +105,69 @@ function init(){
  $('start').onclick=()=>{initAudio();$('menu').style.display='none';$('hud').style.display='block';renderer.domElement.requestPointerLock?.()};$('retry').onclick=()=>{reset();$('dead').style.display='none';$('hud').style.display='block';renderer.domElement.requestPointerLock?.()};$('again').onclick=()=>{reset();$('win').style.display='none';$('hud').style.display='block';renderer.domElement.requestPointerLock?.()};$('resume').onclick=()=>{paused=false;$('pause').style.display='none';renderer.domElement.requestPointerLock?.()};
  $('loading').remove();animate();
 }
-function reset(){const startZ=-195;player.position.set(0,surfaceAt(0,startZ)+2.5,startZ);velocity.set(0,0,0);yaw=Math.PI;pitch=-.38;dead=won=paused=false;gray=0;hp=100;damageFlash=0;lastDamageAt=-99;dashTime=0;dashCooldown=0;camera.position.set(0,0,0);camera.rotation.set(0,0,0);$('healthfill').style.width='100%';$('fade').style.opacity='0';}
+function reset(){const startZ=-195;player.position.set(0,surfaceAt(0,startZ)+2.5,startZ);velocity.set(0,0,0);yaw=Math.PI;pitch=-.38;dead=won=paused=false;gray=0;hp=100;damageFlash=0;lastDamageAt=-99;dashTime=0;dashCooldown=0;wallRunSide=0;wallRunTimer=0;shakePower=0;shakeClock=0;landingPulse=0;camera.position.set(0,0,0);camera.rotation.set(0,0,0);$('healthfill').style.width='100%';$('fade').style.opacity='0';}
 function initAudio(){if(audio){audio.resume?.();return;}try{audio=new (window.AudioContext||window.webkitAudioContext)()}catch(e){audio=null}}
 function sound(freq=180,dur=.12,type='sine',vol=.025){if(!audio)return;const o=audio.createOscillator(),g=audio.createGain();o.type=type;o.frequency.setValueAtTime(freq,audio.currentTime);g.gain.setValueAtTime(vol,audio.currentTime);g.gain.exponentialRampToValueAtTime(.0001,audio.currentTime+dur);o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+dur)}
-function dash(){if(dead||won||paused||dashCooldown>0)return;let d=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));if(keys.KeyS||touchMove.y>.25)d.negate();if(keys.KeyA||touchMove.x<-.25)d.set(-Math.cos(yaw),0,Math.sin(yaw));if(keys.KeyD||touchMove.x>.25)d.set(Math.cos(yaw),0,-Math.sin(yaw));if(d.lengthSq()<.1)d.set(-Math.sin(yaw),0,-Math.cos(yaw));d.normalize();velocity.addScaledVector(d,sliding?23:19);velocity.y+=onGround?1.5:0;dashTime=.32;dashCooldown=1.05;sound(125,.12,'triangle',.025);$('toast').textContent='DASH';setTimeout(()=>$('toast').textContent='',350)}
+function cameraKick(power=.3){shakePower=Math.max(shakePower,power);shakeClock=0}
+function dash(){if(dead||won||paused||dashCooldown>0)return;let d=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));if(keys.KeyS||touchMove.y>.25)d.negate();if(keys.KeyA||touchMove.x<-.25)d.set(-Math.cos(yaw),0,Math.sin(yaw));if(keys.KeyD||touchMove.x>.25)d.set(Math.cos(yaw),0,-Math.sin(yaw));if(d.lengthSq()<.1)d.set(-Math.sin(yaw),0,-Math.cos(yaw));d.normalize();velocity.addScaledVector(d,sliding?27:22);velocity.y+=onGround?2.2:0;dashTime=.34;dashCooldown=.82;cameraKick(.42);sound(125,.12,'triangle',.025);$('toast').textContent='DASH';setTimeout(()=>$('toast').textContent='',350)}
 function pauseGame(){paused=true;$('pause').style.display='grid';document.exitPointerLock?.()}
 function kill(){if(dead)return;dead=true;sound(65,.7,'triangle',.12);$('dead').style.display='grid';document.exitPointerLock?.()}
 function update(dt){
- if(dead||won||paused)return;dashCooldown=Math.max(0,dashCooldown-dt);
- const x=player.position.x,z=player.position.z,slope=surfaceAt(x,z-1)-surfaceAt(x,z+1),steep=Math.abs(slope)>.72,onIce=iceZones.some(p=>Math.hypot(x-p.x,z-p.z)<p.r);
- sliding=!!keys.ShiftLeft||!!keys.ShiftRight||!!keys.TouchSlide||onIce||(steep&&Math.hypot(velocity.x,velocity.z)>8);
+ if(dead||won||paused)return;
+ dashCooldown=Math.max(0,dashCooldown-dt);
+ const x=player.position.x,z=player.position.z,slope=surfaceAt(x,z-1)-surfaceAt(x,z+1),steep=Math.abs(slope)>.72;
  const forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)),right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw)),wish=new THREE.Vector3();
  const ax=(keys.KeyD?1:0)-(keys.KeyA?1:0)+touchMove.x,ay=(keys.KeyS?1:0)-(keys.KeyW?1:0)+touchMove.y;
- wish.addScaledVector(right,ax).addScaledVector(forward,-ay);if(wish.lengthSq()>1)wish.normalize();
- const sprint=keys.ControlLeft||keys.ControlRight||keys.TouchRun,accel=sliding?19:sprint?38:27;
- velocity.x+=wish.x*accel*dt;velocity.z+=wish.z*accel*dt;
- const gx=(heightAt(x+1,z)-heightAt(x-1,z))*.5,gz=(heightAt(x,z+1)-heightAt(x,z-1))*.5;
- if(onGround||sliding){velocity.x-=gx*(sliding?24:13)*dt;velocity.z-=gz*(sliding?24:13)*dt}
+ wish.addScaledVector(right,ax);wish.addScaledVector(forward,-ay);if(wish.lengthSq()>1)wish.normalize();
+ const sprint=keys.ControlLeft||keys.ControlRight||keys.TouchRun;
+ const horizontal=Math.hypot(velocity.x,velocity.z);
+ sliding=!!keys.ShiftLeft||!!keys.ShiftRight||!!keys.TouchSlide||(steep&&horizontal>8);
+ const gx=(surfaceAt(x+1,z)-surfaceAt(x-1,z))*.5,gz=(surfaceAt(x,z+1)-surfaceAt(x,z-1))*.5;
+ velocity.x+=wish.x*(sliding?24:sprint?42:31)*dt;velocity.z+=wish.z*(sliding?24:sprint?42:31)*dt;
+ if(onGround||sliding){velocity.x-=gx*(sliding?23:13)*dt;velocity.z-=gz*(sliding?23:13)*dt}
  const drag=onGround?(sliding?.996:.91):.998;velocity.x*=Math.pow(drag,dt*60);velocity.z*=Math.pow(drag,dt*60);
- const max=onIce?39:sliding?34:sprint?23:15,hs=Math.hypot(velocity.x,velocity.z);if(hs>max){velocity.x*=max/hs;velocity.z*=max/hs}
- if(jumpHold&&onGround){velocity.y=sliding?13:15.5;onGround=false;jumpHold=false;sound(235,.09,'sine',.018)}
+ const max=sliding?37:sprint?25:17,hs=Math.hypot(velocity.x,velocity.z);if(hs>max){velocity.x*=max/hs;velocity.z*=max/hs}
+ // Wall-run: grab a nearby concrete face while airborne and steer along it.
+ wallRunSide=0;
+ if(!onGround&&Math.abs(velocity.y)<7&&wallRunTimer<1.05){
+   const sideDir=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
+   for(const side of [-1,1]){
+     wallRay.set(player.position,sideDir.clone().multiplyScalar(side));wallRay.far=1.45;
+     const hit=wallRay.intersectObjects(wallMeshes,false)[0];
+     if(hit&&hit.distance>.15){wallRunSide=side;wallRunTimer+=dt;velocity.y=Math.max(velocity.y,-2.5);const along=forward.clone().multiplyScalar(1.0);velocity.addScaledVector(along,8*dt);break}
+   }
+ }
+ if(onGround){wallRunTimer=0}
+ if(jumpHold){
+   if(onGround){velocity.y=sliding?14:16;onGround=false;jumpHold=false;sound(235,.09,'sine',.018)}
+   else if(wallRunSide){const sideDir=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));velocity.addScaledVector(sideDir,-wallRunSide*13);velocity.y=15;wallRunTimer=2;jumpHold=false;cameraKick(.5);sound(270,.1,'triangle',.025)}
+ }
  if(dashTime>0)dashTime=Math.max(0,dashTime-dt);
- velocity.y-=25*dt;player.position.addScaledVector(velocity,dt);
+ velocity.y-=24*dt;player.position.addScaledVector(velocity,dt);
  const ground=surfaceAt(player.position.x,player.position.z)+1.7;
  if(player.position.y<=ground){
-  if(!onGround&&velocity.y< -13){const impact=-velocity.y;if(impact>14){const damage=Math.min(72,(impact-13)*4.1);hp=Math.max(0,hp-damage);gray=Math.max(gray,Math.min(.68,damage/115));damageFlash=.22;lastDamageAt=clock.elapsedTime;sound(90,.18,'triangle',.035);if(hp<=0){kill();return}}else sound(115,.09,'sine',.012)}
-  player.position.y=ground;velocity.y=0;onGround=true;
+   if(!onGround&&velocity.y< -7){const impact=-velocity.y;cameraKick(Math.min(.7,.12+impact*.018));landingPulse=.16;if(impact>17){velocity.y=Math.min(8,impact*.16);sound(125,.1,'triangle',.018)}else velocity.y=0;}
+   else velocity.y=0;
+   player.position.y=ground;onGround=true;wallRunTimer=0;
+   const pad=bouncePads.find(p=>Math.abs(player.position.x-p.x)<p.w*.5&&Math.abs(player.position.z-p.z)<p.d*.5&&Math.abs(ground-(p.y+0.5))<3);
+   if(pad&&landingPulse>.0){velocity.y=19;onGround=false;cameraKick(.72);sound(330,.16,'sine',.03);landingPulse=0;}
  }else onGround=false;
- if(player.position.y<0){won=true;$('win').style.display='grid';document.exitPointerLock?.()}
- if(clock.elapsedTime-lastDamageAt>2.5&&hp<100)hp=Math.min(100,hp+17*dt);
- gray=Math.max(0,gray-dt*(clock.elapsedTime-lastDamageAt>1?.42:.08));damageFlash=Math.max(0,damageFlash-dt);
- $('fade').style.opacity=String(Math.min(.78,gray*.85+damageFlash*.22));$('healthfill').style.width=hp+'%';
- $('speed').textContent='SPEED '+Math.round(Math.hypot(velocity.x,velocity.z)*3.6)+' KM/H';$('alt').textContent='ALT '+Math.max(0,Math.round(player.position.y))+' M';$('surface').textContent='SURFACE '+(onIce?'ICE':sliding?'SLIDE':'ROCK');
- camera.position.copy(player.position);camera.position.y+=.45;camera.rotation.order='YXZ';camera.rotation.set(pitch,yaw,0);
+ // Only the bottomless outer void is lethal. Ordinary falls and hard landings never deal damage.
+ if(player.position.y< -28 || ((Math.abs(player.position.x)>WORLD*.55||Math.abs(player.position.z)>WORLD*.55)&&player.position.y<8)){kill();return}
+ if(player.position.z>WORLD*.48){won=true;$('win').style.display='grid';document.exitPointerLock?.()}
+ landingPulse=Math.max(0,landingPulse-dt);
+ camera.position.copy(player.position);camera.position.y+=.48;
+ shakePower=Math.max(0,shakePower-dt*1.7);shakeClock+=dt;
+ const shake=shakePower;
+ camera.position.x+=Math.sin(shakeClock*38)*shake*.11;
+ camera.position.y+=Math.sin(shakeClock*51+1.3)*shake*.09;
+ camera.position.z+=Math.cos(shakeClock*34)*shake*.08;
+ const roll=(wallRunSide?wallRunSide*.12:0)+Math.sin(shakeClock*29)*shake*.035;
+ camera.rotation.order='YXZ';camera.rotation.set(pitch+(wallRunSide?-.035:0),yaw,roll);
+ $('fade').style.opacity='0';$('healthfill').style.width='100%';
+ $('speed').textContent='SPEED '+Math.round(Math.hypot(velocity.x,velocity.z)*3.6)+' KM/H';
+ $('alt').textContent='ALT '+Math.max(0,Math.round(player.position.y))+' M';
+ $('surface').textContent=wallRunSide?'SURFACE WALLRUN':sliding?'SURFACE SLIDE':'SURFACE CONCRETE';
 }
 function resize(){if(!camera)return;camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderTarget.setSize(Math.max(320,Math.floor(innerWidth*.62)),Math.max(200,Math.floor(innerHeight*.62)))}
 function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.035);update(dt);renderer.setRenderTarget(renderTarget);renderer.render(scene,camera);renderer.setRenderTarget(null);renderer.render(postScene,postCamera)}
