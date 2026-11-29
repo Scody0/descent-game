@@ -301,10 +301,10 @@ function getRampTopAt(mesh,x,z){
   let localZ=dx*sy+dz*cy;
   let topY;
   if(r.axis==='z'){
-    localZ=(z-mesh.position.z-s*(r.h*.5))/co;
+    localZ=(localZ-s*(r.h*.5))/co;
     topY=mesh.position.y+co*(r.h*.5)-s*localZ;
   }else{
-    localX=(x-mesh.position.x+s*(r.h*.5))/co;
+    localX=(localX+s*(r.h*.5))/co;
     topY=mesh.position.y+s*localX+co*(r.h*.5);
   }
   if(Math.abs(localX)>r.w*.5+.04 || Math.abs(localZ)>r.d*.5+.04) return null;
