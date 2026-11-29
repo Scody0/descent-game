@@ -293,8 +293,10 @@ function getRampTopAt(mesh,x,z){
   const r=mesh.userData.ramp;
   if(!r) return null;
   const s=Math.sin(r.angle), co=Math.cos(r.angle);
-  let localX=x-mesh.position.x;
-  let localZ=z-mesh.position.z;
+  const dx=x-mesh.position.x,dz=z-mesh.position.z;
+  const cy=Math.cos(mesh.rotation.y),sy=Math.sin(mesh.rotation.y);
+  let localX=dx*cy-dz*sy;
+  let localZ=dx*sy+dz*cy;
   let topY;
   if(r.axis==='z'){
     localZ=(z-mesh.position.z-s*(r.h*.5))/co;
