@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>DESCENT — Mountain Run</title>
+<title>DESCENT — Brutalist Movement</title>
 <style>
 :root{color-scheme:dark}*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101716;font-family:Arial,Helvetica,sans-serif;color:#eee}canvas{display:block;touch-action:none}#touch-ui{display:none;position:fixed;inset:0;z-index:4;pointer-events:none}#stick-zone{position:absolute;left:22px;bottom:28px;width:142px;height:142px;border:2px solid #ffffff55;border-radius:50%;background:#10171655;pointer-events:auto;touch-action:none}#stick{position:absolute;left:44px;top:44px;width:50px;height:50px;border-radius:50%;background:#d8e2d5aa;border:1px solid #fff}#touch-buttons{position:absolute;right:20px;bottom:25px;display:grid;grid-template-columns:repeat(2,70px);gap:12px;pointer-events:auto}#touch-buttons button{width:70px;height:70px;margin:0;padding:4px;border-radius:50%;font-size:10px;letter-spacing:.04em;background:#26332ecc;color:white;border:1px solid #ffffff99;touch-action:none}#healthbar{display:inline-block;width:90px;height:5px;background:#555;vertical-align:middle;margin-left:5px}#healthfill{display:block;height:100%;width:100%;background:#d3dfc9}@media(pointer:coarse),(hover:none){#touch-ui{display:block}#hint{bottom:180px;font-size:10px}#stats{font-size:10px;left:12px;top:10px}}#menu,#dead,#win,#pause{position:fixed;inset:0;display:grid;place-items:center;background:rgba(8,14,13,.78);backdrop-filter:blur(5px);z-index:5}.panel{width:min(650px,90vw);padding:34px;border:1px solid #87938a;background:rgba(18,27,24,.92);box-shadow:0 20px 80px #0009}h1{font-size:clamp(48px,10vw,94px);letter-spacing:.22em;margin:0 0 10px;font-weight:800}p{line-height:1.6;color:#c4cec7}.sub{letter-spacing:.22em;text-transform:uppercase;color:#9eafa4;font-size:12px}button{border:1px solid #dce5dc;background:#a9b9aa;color:#111;padding:16px 25px;font-weight:800;letter-spacing:.15em;cursor:pointer;width:100%;margin-top:14px}button:hover{background:#e0e9df}#hud{position:fixed;inset:0;pointer-events:none;z-index:2;display:none;text-shadow:0 2px 5px #000}#stats{position:absolute;left:24px;top:20px;font:12px monospace;line-height:1.8;color:#e3e9e3}#hint{position:absolute;bottom:24px;left:50%;transform:translateX(-50%);font:12px monospace;letter-spacing:.08em;color:#e4e8e2;text-align:center}#cross{display:none}#stats,#hint,#toast{display:none!important}#healthbar{display:none}#fade{position:fixed;inset:0;background:#777;opacity:0;pointer-events:none;z-index:3}#toast{position:absolute;top:22px;left:50%;transform:translateX(-50%);font:12px monospace;letter-spacing:.2em}#loading{position:fixed;inset:0;display:grid;place-items:center;background:#101716;z-index:10;font:13px monospace;letter-spacing:.2em}
 </style>
@@ -20,7 +20,7 @@
 import * as THREE from 'three';
 const $=id=>document.getElementById(id);
 let scene,camera,renderer,clock,terrain,player,velocity=new THREE.Vector3(),yaw=0,pitch=-.18,onGround=false,dead=false,won=false,paused=false,sliding=false,dashTime=0,dashCooldown=0,jumpHold=false,keys={},gray=0,audio=null,hp=100,damageFlash=0,lastDamageAt=-99,touchMove={x:0,y:0},touchLook=null,renderTarget,postScene,postCamera,postMaterial;
-const WORLD=500,HEIGHT=145;let iceZones=[],walkableMeshes=[],wallMeshes=[],bouncePads=[],wallRay=new THREE.Raycaster(),wallRunSide=0,wallRunTimer=0,shakePower=0,shakeClock=0,landingPulse=0;const groundRay=new THREE.Raycaster();
+const WORLD=500,HEIGHT=145;let iceZones=[],walkableMeshes=[],wallMeshes=[],collisionMeshes=[],collisionBoxes=[],bouncePads=[],wallRay=new THREE.Raycaster(),wallRunSide=0,wallRunTimer=0,shakePower=0,shakeClock=0,landingPulse=0;const groundRay=new THREE.Raycaster();
 function surfaceAt(x,z){if(!terrain)return heightAt(x,z);groundRay.set(new THREE.Vector3(x,HEIGHT+110,z),new THREE.Vector3(0,-1,0));const hit=groundRay.intersectObjects(walkableMeshes.length?walkableMeshes:[terrain],false)[0];return hit?hit.point.y:heightAt(x,z)}
 function heightAt(x,z){
  const progress=THREE.MathUtils.clamp((z+WORLD*.44)/(WORLD*.88),0,1);
@@ -55,6 +55,7 @@ function init(){
  const lightMat=new THREE.MeshBasicMaterial({color:0xd9e2dc});
  function addBlock(x,y,z,w,h,d,mat=matConcrete[0],walkable=false,wall=true){
    const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);scene.add(m);
+   collisionMeshes.push(m);
    if(wall)wallMeshes.push(m);if(walkable)walkableMeshes.push(m);return m;
  }
  const corridorZ=[-174,-104,-30,46,120,190];
@@ -97,8 +98,37 @@ function init(){
  for(let i=0;i<dustCount;i++){dustPos[i*3]=(Math.random()-.5)*38;dustPos[i*3+1]=8+Math.random()*34;dustPos[i*3+2]=-210+Math.random()*420}
  dustGeo.setAttribute('position',new THREE.BufferAttribute(dustPos,3));
  scene.add(new THREE.Points(dustGeo,new THREE.PointsMaterial({color:0xc5c5b6,size:.22,transparent:true,opacity:.5})));
+ // Soft architectural lighting: ceiling fixtures, reflected pools and subtle volumetric light shafts.
+ for(let i=0;i<corridorZ.length;i++){
+   const z=corridorZ[i],cx=Math.sin(i*1.37)*9,width=15+(i%3)*2,floorY=heightAt(cx,z)+1;
+   const fixture=new THREE.Mesh(new THREE.BoxGeometry(width*.48,.28,4),new THREE.MeshBasicMaterial({color:0xd9e8d9}));
+   fixture.position.set(cx,floorY+30.05,z);scene.add(fixture);
+   const lamp=new THREE.PointLight(i%2?0xa9c9c0:0xe0e6d8,i%2?22:28,62,1.7);
+   lamp.position.set(cx,floorY+27,z);scene.add(lamp);
+   const beamMat=new THREE.MeshBasicMaterial({color:i%2?0x83aaa2:0xc6d5c8,transparent:true,opacity:.055,depthWrite:false,side:THREE.DoubleSide});
+   const beam=new THREE.Mesh(new THREE.CylinderGeometry(width*.62,.9,27,16,1,true),beamMat);
+   beam.position.set(cx,floorY+14,z);beam.rotation.z=Math.PI;scene.add(beam);
+   if(i%2===1){
+     for(const side of [-1,1]){
+       const marker=new THREE.Mesh(new THREE.BoxGeometry(.32,3,.32),new THREE.MeshStandardMaterial({color:0x6d332c,emissive:0x8c2b20,emissiveIntensity:1.2}));
+       marker.position.set(cx+side*(width*.5-2),floorY+2,z+23);scene.add(marker);collisionMeshes.push(marker);
+     }
+   }
+ }
+ // Side alcoves and cross passages make the route feel like a real navigable level.
+ for(let i=0;i<5;i++){
+   const z=-145+i*70,cx=Math.sin(i*1.37)*9,floorY=heightAt(cx,z)+1;
+   const side=i%2?1:-1,alcoveX=cx+side*17;
+   addBlock(alcoveX,floorY-1,z,18,2,22,matConcrete[(i+2)%5],true,false);
+   addBlock(alcoveX+side*9,floorY+7,z,2,14,22,matConcrete[2],false,true);
+   addBlock(alcoveX,floorY+14,z,18,1.5,22,darkConcrete,false,true);
+   addBlock(alcoveX,floorY+5,z-10,18,10,1.5,matConcrete[1],false,true);
+ }
  // distant mountain silhouettes
  for(let i=0;i<11;i++){let x=-240+i*48,z=290,h=70+Math.random()*55;const m=new THREE.Mesh(new THREE.BoxGeometry(34+Math.random()*18,h,28+Math.random()*20),matConcrete[i%5]);m.position.set(x,h*.5,z);scene.add(m)}
+ // Cache world-space collision bounds for every solid architectural object.
+ scene.updateMatrixWorld(true);
+ collisionBoxes=collisionMeshes.map(mesh=>{mesh.geometry.computeBoundingBox();return {mesh,box:new THREE.Box3().setFromObject(mesh)}});
  player=new THREE.Object3D();scene.add(player);reset();
  clock=new THREE.Clock();window.addEventListener('resize',resize);document.addEventListener('keydown',e=>{keys[e.code]=true;if(['Space','ArrowUp','ArrowDown'].includes(e.code))e.preventDefault();if(e.code==='Space'&&!e.repeat)jumpHold=true;if(e.code==='KeyE'&&!e.repeat)dash()});document.addEventListener('keyup',e=>{keys[e.code]=false;if(e.code==='Space')jumpHold=false});document.addEventListener('mousemove',e=>{if(document.pointerLockElement===renderer.domElement&&!paused){yaw-=e.movementX*.0022;pitch-=e.movementY*.0022;pitch=THREE.MathUtils.clamp(pitch,-1.25,.8)}});
  renderer.domElement.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&$('hud').style.display==='block'&&!paused){touchLook={id:e.pointerId,x:e.clientX,y:e.clientY};renderer.domElement.setPointerCapture(e.pointerId)}});
@@ -119,6 +149,28 @@ function reset(){const startZ=-174,startX=0;player.position.set(startX,heightAt(
 function initAudio(){if(audio){audio.resume?.();return;}try{audio=new (window.AudioContext||window.webkitAudioContext)()}catch(e){audio=null}}
 function sound(freq=180,dur=.12,type='sine',vol=.025){if(!audio)return;const o=audio.createOscillator(),g=audio.createGain();o.type=type;o.frequency.setValueAtTime(freq,audio.currentTime);g.gain.setValueAtTime(vol,audio.currentTime);g.gain.exponentialRampToValueAtTime(.0001,audio.currentTime+dur);o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+dur)}
 function cameraKick(power=.3){shakePower=Math.max(shakePower,power);shakeClock=0}
+function collidesAt(pos){
+ const r=.42,bottom=pos.y-1.68,top=pos.y+.82;
+ for(const item of collisionBoxes){
+   const b=item.box;
+   if(pos.x+r<=b.min.x||pos.x-r>=b.max.x||pos.z+r<=b.min.z||pos.z-r>=b.max.z)continue;
+   if(top<=b.min.y+.025||bottom>=b.max.y-.025)continue;
+   return b;
+ }
+ return null;
+}
+function moveWithCollisions(dt){
+ const p=player.position,oldX=p.x,oldZ=p.z;
+ p.x+=velocity.x*dt;
+ let hit=collidesAt(p);
+ if(hit){p.x=velocity.x>0?hit.min.x-.43:hit.max.x+.43;velocity.x=0}
+ p.z+=velocity.z*dt;
+ hit=collidesAt(p);
+ if(hit){p.z=velocity.z>0?hit.min.z-.43:hit.max.z+.43;velocity.z=0}
+ // Prevent the camera capsule from clipping through low ceilings and undersides.
+ const headHit=collidesAt(p);
+ if(headHit&&velocity.y>0){p.y=headHit.min.y-.83;velocity.y=0}
+}
 function dash(){if(dead||won||paused||dashCooldown>0)return;let d=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));if(keys.KeyS||touchMove.y>.25)d.negate();if(keys.KeyA||touchMove.x<-.25)d.set(-Math.cos(yaw),0,Math.sin(yaw));if(keys.KeyD||touchMove.x>.25)d.set(Math.cos(yaw),0,-Math.sin(yaw));if(d.lengthSq()<.1)d.set(-Math.sin(yaw),0,-Math.cos(yaw));d.normalize();velocity.addScaledVector(d,sliding?27:22);velocity.y+=onGround?2.2:0;dashTime=.34;dashCooldown=.58;cameraKick(.38);sound(125,.12,'triangle',.025);$('toast').textContent='DASH';setTimeout(()=>$('toast').textContent='',350)}
 function pauseGame(){paused=true;$('pause').style.display='grid';document.exitPointerLock?.()}
 function kill(){if(dead)return;dead=true;sound(65,.7,'triangle',.12);$('dead').style.display='grid';document.exitPointerLock?.()}
@@ -126,7 +178,10 @@ function update(dt){
  if(dead||won||paused)return;
  dashCooldown=Math.max(0,dashCooldown-dt);
  const x=player.position.x,z=player.position.z,slope=surfaceAt(x,z-1)-surfaceAt(x,z+1),steep=Math.abs(slope)>.72;
- const forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)),right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw)),wish=new THREE.Vector3();
+ // Build movement basis from the current camera yaw every frame: turning the mouse immediately redirects input.
+ const forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)).normalize();
+ const right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw)).normalize();
+ const wish=new THREE.Vector3();
  const ax=(keys.KeyD?1:0)-(keys.KeyA?1:0)+touchMove.x,ay=(keys.KeyS?1:0)-(keys.KeyW?1:0)+touchMove.y;
  wish.addScaledVector(right,ax);wish.addScaledVector(forward,-ay);if(wish.lengthSq()>1)wish.normalize();
  const sprint=keys.ControlLeft||keys.ControlRight||keys.TouchRun;
@@ -160,7 +215,7 @@ function update(dt){
    else if(wallRunSide){const sideDir=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));velocity.addScaledVector(sideDir,-wallRunSide*17);velocity.y=17;wallRunTimer=2;jumpHold=false;cameraKick(.5);sound(270,.1,'triangle',.025)}
  }
  if(dashTime>0)dashTime=Math.max(0,dashTime-dt);
- velocity.y-=24*dt;player.position.addScaledVector(velocity,dt);
+ velocity.y-=24*dt;moveWithCollisions(dt);player.position.y+=velocity.y*dt;
  const ground=surfaceAt(player.position.x,player.position.z)+1.7;
  if(player.position.y<=ground){
    if(!onGround&&velocity.y< -7){const impact=-velocity.y;cameraKick(Math.min(.7,.12+impact*.018));landingPulse=.16;if(impact>17){velocity.y=Math.min(8,impact*.16);sound(125,.1,'triangle',.018)}else velocity.y=0;}
@@ -180,7 +235,7 @@ function update(dt){
  camera.position.y+=Math.sin(shakeClock*51+1.3)*shake*.09;
  camera.position.z+=Math.cos(shakeClock*34)*shake*.08;
  const lateralAccel=(wish.x*velocity.z-wish.z*velocity.x);const roll=THREE.MathUtils.clamp(-lateralAccel*.0018,-.075,.075)+Math.sin(shakeClock*29)*shake*.035;
- camera.rotation.order='YXZ';camera.rotation.set(pitch,yaw,roll);
+ camera.rotation.order='YXZ';camera.rotation.set(pitch,yaw,roll);camera.updateMatrixWorld();
  $('fade').style.opacity='0';$('healthfill').style.width='100%';
 
 }
