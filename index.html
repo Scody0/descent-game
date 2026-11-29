@@ -216,6 +216,11 @@ function update(dt){
  }
  if(dashTime>0)dashTime=Math.max(0,dashTime-dt);
  velocity.y-=24*dt;moveWithCollisions(dt);player.position.y+=velocity.y*dt;
+ const verticalHit=collidesAt(player.position);
+ if(verticalHit){
+   if(velocity.y>0){player.position.y=verticalHit.min.y-.83;velocity.y=0}
+   else if(velocity.y<0){player.position.y=verticalHit.max.y+1.68;velocity.y=0;onGround=true}
+ }
  const ground=surfaceAt(player.position.x,player.position.z)+1.7;
  if(player.position.y<=ground){
    if(!onGround&&velocity.y< -7){const impact=-velocity.y;cameraKick(Math.min(.7,.12+impact*.018));landingPulse=.16;if(impact>17){velocity.y=Math.min(8,impact*.16);sound(125,.1,'triangle',.018)}else velocity.y=0;}
