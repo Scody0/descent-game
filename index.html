@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DESCENT — Mountain Run</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101716;font-family:Arial,Helvetica,sans-serif;color:#eee}canvas{display:block}#menu,#dead,#win,#pause{position:fixed;inset:0;display:grid;place-items:center;background:rgba(8,14,13,.78);backdrop-filter:blur(5px);z-index:5}.panel{width:min(650px,90vw);padding:34px;border:1px solid #87938a;background:rgba(18,27,24,.92);box-shadow:0 20px 80px #0009}h1{font-size:clamp(48px,10vw,94px);letter-spacing:.22em;margin:0 0 10px;font-weight:800}p{line-height:1.6;color:#c4cec7}.sub{letter-spacing:.22em;text-transform:uppercase;color:#9eafa4;font-size:12px}button{border:1px solid #dce5dc;background:#a9b9aa;color:#111;padding:16px 25px;font-weight:800;letter-spacing:.15em;cursor:pointer;width:100%;margin-top:14px}button:hover{background:#e0e9df}#hud{position:fixed;inset:0;pointer-events:none;z-index:2;display:none;text-shadow:0 2px 5px #000}#stats{position:absolute;left:24px;top:20px;font:12px monospace;line-height:1.8;color:#e3e9e3}#hint{position:absolute;bottom:24px;left:50%;transform:translateX(-50%);font:12px monospace;letter-spacing:.08em;color:#e4e8e2;text-align:center}#cross{position:absolute;left:50%;top:50%;width:5px;height:5px;border:1px solid #fff9;border-radius:50%}#fade{position:fixed;inset:0;background:#777;opacity:0;pointer-events:none;z-index:3}#toast{position:absolute;top:22px;left:50%;transform:translateX(-50%);font:12px monospace;letter-spacing:.2em}#loading{position:fixed;inset:0;display:grid;place-items:center;background:#101716;z-index:10;font:13px monospace;letter-spacing:.2em}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+</head>
+<body>
+<div id="loading">DESCENT / LOADING WORLD…</div>
+<div id="menu"><div class="panel"><div class="sub">A low-poly mountain survival run</div><h1>DESCENT</h1><p>Ты на вершине. Внизу — безопасная зона. Найди путь через уступы, камни и ледяные склоны. Скорость помогает преодолеть разрывы, но слишком жёсткое приземление смертельно.</p><p><b>WASD</b> движение · <b>мышь</b> обзор · <b>Space</b> прыжок · <b>Shift</b> скольжение · <b>E</b> рывок · <b>Esc</b> пауза</p><button id="start">НАЧАТЬ СПУСК</button><div class="sub" style="margin-top:16px">WebGL · процедурная гора · локальная физика</div></div></div>
+<div id="dead" style="display:none"><div class="panel"><div class="sub">Run failed</div><h1 style="font-size:56px">СОРВАЛСЯ</h1><p>Слишком жёсткое приземление. Гора не прощает ошибок.</p><button id="retry">ПОПРОБОВАТЬ СНОВА</button></div></div>
+<div id="win" style="display:none"><div class="panel"><div class="sub">You made it</div><h1 style="font-size:56px">ДОБРАЛСЯ</h1><p>Ты спустился к подножию горы.</p><button id="again">ЕЩЁ РАЗ</button></div></div>
+<div id="pause" style="display:none"><div class="panel"><div class="sub">Paused</div><h1 style="font-size:56px">ПАУЗА</h1><p>Нажми продолжить, чтобы вернуться к спуску.</p><button id="resume">ПРОДОЛЖИТЬ</button></div></div>
+<div id="hud"><div id="stats">DESCENT / RUN 01<br><span id="speed">SPEED 0</span><br><span id="alt">ALT 0 m</span><br><span id="surface">SURFACE ROCK</span></div><div id="cross"></div><div id="toast"></div><div id="hint">WASD — MOVE · SPACE — JUMP · SHIFT — SLIDE · E — DASH</div></div><div id="fade"></div>
+<script type="module">
+import * as THREE from 'three';
+const $=id=>document.getElementById(id);
+let scene,camera,renderer,clock,terrain,player,velocity=new THREE.Vector3(),yaw=0,pitch=-.18,onGround=false,dead=false,won=false,paused=false,sliding=false,dashTime=0,jumpHold=false,keys={},lastY=0,fallPeak=0,gray=0,audio=null,windGain=null;
+const WORLD=240,HEIGHT=115;
+function heightAt(x,z){
+ const ridge=Math.sin(x*.035+Math.sin(z*.021)*1.5)*10+Math.sin(z*.052)*6;
+ const channels=Math.sin(x*.018+z*.031)*7+Math.sin(x*.063-z*.024)*3;
+ const terraces=Math.sin(x*.095)*2.2+Math.cos(z*.083)*2.8;
+ return Math.max(1,HEIGHT-Math.pow(Math.max(0,(z+WORLD*.42)/WORLD),.78)*HEIGHT+ridge+channels+terraces);
+}
+function init(){
+ scene=new THREE.Scene();scene.background=new THREE.Color(0x879b9a);scene.fog=new THREE.FogExp2(0x879b9a,.0065);
+ camera=new THREE.PerspectiveCamera(76,innerWidth/innerHeight,.1,650);
+ renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.25));renderer.setSize(innerWidth,innerHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;document.body.appendChild(renderer.domElement);
+ scene.add(new THREE.HemisphereLight(0xc8e0e5,0x343c31,2));const sun=new THREE.DirectionalLight(0xffe3bd,2.5);sun.position.set(-80,130,-40);scene.add(sun);
+ const geo=new THREE.PlaneGeometry(WORLD,WORLD,100,100);geo.rotateX(-Math.PI/2);const p=geo.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i);p.setY(i,heightAt(x,z));}geo.computeVertexNormals();
+ const colors=[];for(let i=0;i<p.count;i++){const y=p.getY(i);let c=new THREE.Color(y>85?0xbcc6c1:y>58?0x777f75:y>28?0x656c58:0x4b5b48);const n=.88+Math.random()*.22;c.multiplyScalar(n);colors.push(c.r,c.g,c.b)}geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+ terrain=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:1}));terrain.position.z=0;scene.add(terrain);
+ // Rock formations and ledges, placed on the mountain surface.
+ for(let i=0;i<105;i++){let x=(Math.random()-.5)*150,z=-90+Math.random()*190,y=heightAt(x,z);let r=1.2+Math.random()*4;const rock=new THREE.Mesh(new THREE.DodecahedronGeometry(r,0),new THREE.MeshStandardMaterial({color:[0x555b55,0x74766d,0x8c9088,0x4a514d][i%4],flatShading:true,roughness:1}));rock.position.set(x,y+r*.55,z);rock.rotation.set(Math.random(),Math.random()*3,Math.random());rock.scale.set(1+Math.random(),.55+Math.random()*.8,1+Math.random());scene.add(rock)}
+ // Tall pine silhouettes around the route.
+ for(let i=0;i<42;i++){let x=(Math.random()-.5)*175,z=-20+Math.random()*185,y=heightAt(x,z),h=4+Math.random()*9;const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.18,.32,h*.3,5),new THREE.MeshStandardMaterial({color:0x51463a,flatShading:true}));trunk.position.set(x,y+h*.15,z);scene.add(trunk);const crown=new THREE.Mesh(new THREE.ConeGeometry(h*.32,h,5),new THREE.MeshStandardMaterial({color:0x263d35,flatShading:true}));crown.position.set(x,y+h*.62,z);scene.add(crown)}
+ // distant mountain silhouettes
+ for(let i=0;i<9;i++){let x=-170+i*42,z=-145,h=65+Math.random()*45;const m=new THREE.Mesh(new THREE.ConeGeometry(35,h,5),new THREE.MeshStandardMaterial({color:0x657c7c,flatShading:true}));m.position.set(x,h*.35,z);scene.add(m)}
+ player=new THREE.Object3D();scene.add(player);reset();
+ clock=new THREE.Clock();window.addEventListener('resize',resize);document.addEventListener('keydown',e=>{keys[e.code]=true;if(['Space','ArrowUp','ArrowDown'].includes(e.code))e.preventDefault();if(e.code==='Space'&&!e.repeat)jumpHold=true;if(e.code==='KeyE'&&!e.repeat)dash()});document.addEventListener('keyup',e=>{keys[e.code]=false;if(e.code==='Space')jumpHold=false});document.addEventListener('mousemove',e=>{if(document.pointerLockElement===renderer.domElement&&!paused){yaw-=e.movementX*.0022;pitch-=e.movementY*.0022;pitch=THREE.MathUtils.clamp(pitch,-1.25,.8)}});document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockElement&&$('hud').style.display==='block'&&!dead&&!won&&!paused)pauseGame()});
+ $('start').onclick=()=>{initAudio();$('menu').style.display='none';$('hud').style.display='block';renderer.domElement.requestPointerLock?.()};$('retry').onclick=()=>{reset();$('dead').style.display='none';$('hud').style.display='block';renderer.domElement.requestPointerLock?.()};$('again').onclick=()=>{reset();$('win').style.display='none';$('hud').style.display='block';renderer.domElement.requestPointerLock?.()};$('resume').onclick=()=>{paused=false;$('pause').style.display='none';renderer.domElement.requestPointerLock?.()};
+ $('loading').remove();animate();
+}
+function reset(){player.position.set(0,heightAt(0,-95)+2,-95);velocity.set(0,0,0);yaw=0;pitch=-.25;dead=won=paused=false;gray=0;fallPeak=0;camera.position.set(0,0,0);camera.rotation.set(0,0,0);camera.add(new THREE.AudioListener());}
+function initAudio(){if(audio)return;try{audio=new (window.AudioContext||window.webkitAudioContext)();const osc=audio.createOscillator(),gain=audio.createGain();osc.type='sawtooth';osc.frequency.value=48;gain.gain.value=.012;osc.connect(gain).connect(audio.destination);osc.start();windGain=gain}catch(e){}}
+function sound(freq=180,dur=.12,type='sine',vol=.05){if(!audio)return;const o=audio.createOscillator(),g=audio.createGain();o.type=type;o.frequency.setValueAtTime(freq,audio.currentTime);g.gain.setValueAtTime(vol,audio.currentTime);g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+dur);o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+dur)}
+function dash(){if(!audio||dead||won||paused||dashTime>0)return;let d=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));if(keys.KeyS)d.negate();if(keys.KeyA)d.set(-Math.cos(yaw),0,Math.sin(yaw));if(keys.KeyD)d.set(Math.cos(yaw),0,-Math.sin(yaw));velocity.addScaledVector(d,17);velocity.y+=2;dashTime=.28;sound(115,.22,'sawtooth',.07);$('toast').textContent='DASH';setTimeout(()=>{$('toast').textContent=''},450)}
+function pauseGame(){paused=true;$('pause').style.display='grid';document.exitPointerLock?.()}
+function kill(){if(dead)return;dead=true;sound(65,.7,'triangle',.12);$('dead').style.display='grid';document.exitPointerLock?.()}
+function update(dt){
+ if(dead||won||paused)return;
+ const ground=heightAt(player.position.x,player.position.z),slope=heightAt(player.position.x,player.position.z-1)-heightAt(player.position.x,player.position.z+1);
+ const steep=Math.abs(slope)>.9;sliding=!!keys.ShiftLeft||!!keys.ShiftRight||steep&&velocity.length()>7;
+ const forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)),right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw)),wish=new THREE.Vector3();
+ if(keys.KeyW)wish.add(forward);if(keys.KeyS)wish.sub(forward);if(keys.KeyD)wish.add(right);if(keys.KeyA)wish.sub(right);if(wish.lengthSq())wish.normalize();
+ const accel=sliding?15:26;velocity.x+=wish.x*accel*dt;velocity.z+=wish.z*accel*dt;
+ const downhill=new THREE.Vector3(0,0,-slope*.8);if(steep||sliding){velocity.x+=downhill.x*dt;velocity.z+=downhill.z*dt}
+ const drag=onGround?(sliding?.988:.90):.997;velocity.x*=Math.pow(drag,dt*60);velocity.z*=Math.pow(drag,dt*60);
+ const max=sliding?31:keys.ControlLeft?20:13;const hs=Math.hypot(velocity.x,velocity.z);if(hs>max){velocity.x*=max/hs;velocity.z*=max/hs}
+ if(jumpHold&&onGround){velocity.y=sliding?12:15;onGround=false;jumpHold=false;sound(250,.1,'sine',.04)}
+ if(dashTime>0)dashTime-=dt;
+ velocity.y-=29*dt;player.position.addScaledVector(velocity,dt);
+ const newGround=heightAt(player.position.x,player.position.z)+1.7;
+ if(player.position.y<=newGround){if(!onGround&&velocity.y< -18){gray=Math.min(1,Math.abs(velocity.y)/34);if(Math.abs(velocity.y)>25){kill();return}else sound(95,.16,'triangle',.08)}player.position.y=newGround;velocity.y=0;onGround=true}else onGround=false;
+ // Mountain edge / valley floor
+ if(player.position.y<1){won=true;$('win').style.display='grid';document.exitPointerLock?.()}
+ gray=Math.max(gray,Math.max(0,(Math.abs(velocity.y)-18)/45));$('fade').style.opacity=String(Math.min(.85,gray*.85));$('speed').textContent='SPEED '+Math.round(Math.hypot(velocity.x,velocity.z)*3.6)+' KM/H';$('alt').textContent='ALT '+Math.max(0,Math.round(player.position.y))+' M';$('surface').textContent='SURFACE '+(sliding?'SLIDE / ICE':'ROCK');
+ camera.position.copy(player.position);camera.position.y+=.45;camera.rotation.order='YXZ';camera.rotation.set(pitch,yaw,0);
+ if(windGain)windGain.gain.setTargetAtTime(.008+Math.hypot(velocity.x,velocity.z)*.001,audio.currentTime,.2);
+}
+function resize(){if(!camera)return;camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)}
+function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.035);update(dt);renderer.render(scene,camera)}
+try{init()}catch(e){$('loading').textContent='Ошибка запуска: '+e.message;console.error(e)}
+</script>
+</body></html>
