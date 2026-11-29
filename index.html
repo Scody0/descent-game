@@ -20,14 +20,16 @@
 import * as THREE from 'three';
 const $=id=>document.getElementById(id);
 let scene,camera,renderer,clock,terrain,player,velocity=new THREE.Vector3(),yaw=0,pitch=-.18,onGround=false,dead=false,won=false,paused=false,sliding=false,dashTime=0,dashCooldown=0,jumpHold=false,keys={},gray=0,audio=null,hp=100,damageFlash=0,lastDamageAt=-99,touchMove={x:0,y:0},touchLook=null,renderTarget,postScene,postCamera,postMaterial;
-const WORLD=500,HEIGHT=145;
+const WORLD=500,HEIGHT=145;let iceZones=[];
 function heightAt(x,z){
  const progress=THREE.MathUtils.clamp((z+WORLD*.44)/(WORLD*.88),0,1);
- const ridge=Math.sin(x*.021+Math.sin(z*.014)*1.3)*7+Math.sin(z*.031)*4;
- const channels=Math.sin(x*.012+z*.019)*4.5+Math.sin(x*.041-z*.018)*2;
- const terraces=Math.sin(x*.065)*1.4+Math.cos(z*.057)*1.8;
+ const ridge=Math.sin(x*.021+Math.sin(z*.014)*1.3)*13+Math.sin(z*.031)*7;
+ const channels=Math.sin(x*.012+z*.019)*8+Math.sin(x*.041-z*.018)*4;
+ const terraces=Math.sin(x*.065)*2.4+Math.cos(z*.057)*2.8;
+ const canyon=Math.exp(-Math.pow((x-Math.sin(z*.018)*42)/19,2))*11;
+ const brokenRidges=Math.pow(Math.max(0,Math.sin(progress*13+Math.sin(x*.018)*1.2)),7)*5;
  const shoulders=Math.pow(Math.abs(x)/WORLD,1.7)*10;
- return Math.max(1,HEIGHT-Math.pow(progress,.82)*HEIGHT+ridge+channels+terraces-shoulders);
+ return Math.max(1,HEIGHT-Math.pow(progress,.82)*HEIGHT+ridge+channels+terraces-canyon+brokenRidges-shoulders);
 }
 function init(){
  scene=new THREE.Scene();scene.background=new THREE.Color(0x879b9a);scene.fog=new THREE.FogExp2(0x879b9a,.0027);
@@ -49,6 +51,11 @@ function init(){
  for(let i=0;i<150;i++){let x=(Math.random()-.5)*210,z=-190+Math.random()*410,y=heightAt(x,z);let r=1.2+Math.random()*4;const rock=new THREE.Mesh(new THREE.DodecahedronGeometry(r,0),new THREE.MeshStandardMaterial({color:[0x555b55,0x74766d,0x8c9088,0x4a514d][i%4],flatShading:true,roughness:1}));rock.position.set(x,y+r*.55,z);rock.rotation.set(Math.random(),Math.random()*3,Math.random());rock.scale.set(1+Math.random(),.55+Math.random()*.8,1+Math.random());scene.add(rock)}
  // Tall pine silhouettes around the route.
  for(let i=0;i<65;i++){let x=(Math.random()-.5)*230,z=-170+Math.random()*380,y=heightAt(x,z),h=4+Math.random()*9;const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.18,.32,h*.3,5),new THREE.MeshStandardMaterial({color:0x51463a,flatShading:true}));trunk.position.set(x,y+h*.15,z);scene.add(trunk);const crown=new THREE.Mesh(new THREE.ConeGeometry(h*.32,h,5),new THREE.MeshStandardMaterial({color:0x263d35,flatShading:true}));crown.position.set(x,y+h*.62,z);scene.add(crown)}
+ // Blue-white ice sheets mark fast, slippery shortcuts through the middle slopes.
+ iceZones=[];
+ for(let i=0;i<28;i++){const x=(Math.random()-.5)*165,z=-155+Math.random()*330,r=4+Math.random()*8,y=heightAt(x,z);const g=new THREE.CircleGeometry(1,7);g.rotateX(-Math.PI/2);const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:0x8caeb5,roughness:.38,metalness:.05,flatShading:true,transparent:true,opacity:.88}));m.position.set(x,y+.12,z);m.scale.set(r*1.35,r*2.0,1);scene.add(m);iceZones.push({x,z,r:r*1.5});}
+ // A few fallen trunks and rock spines make the route feel less like an empty plane.
+ for(let i=0;i<18;i++){const x=(Math.random()-.5)*185,z=-130+Math.random()*300,y=heightAt(x,z)+.8;const log=new THREE.Mesh(new THREE.CylinderGeometry(.35,.48,5+Math.random()*5,6),new THREE.MeshStandardMaterial({color:0x514638,flatShading:true}));log.position.set(x,y,z);log.rotation.set(Math.PI/2+(Math.random()-.5)*.4,Math.random()*Math.PI,Math.random());scene.add(log);}
  // distant mountain silhouettes
  for(let i=0;i<9;i++){let x=-220+i*55,z=285,h=65+Math.random()*45;const m=new THREE.Mesh(new THREE.ConeGeometry(35,h,5),new THREE.MeshStandardMaterial({color:0x657c7c,flatShading:true}));m.position.set(x,h*.35,z);scene.add(m)}
  player=new THREE.Object3D();scene.add(player);reset();
@@ -84,8 +91,8 @@ function update(dt){
  velocity.x+=wish.x*accel*dt;velocity.z+=wish.z*accel*dt;
  const gx=(heightAt(x+1,z)-heightAt(x-1,z))*.5,gz=(heightAt(x,z+1)-heightAt(x,z-1))*.5;
  if(onGround||sliding){velocity.x-=gx*(sliding?24:13)*dt;velocity.z-=gz*(sliding?24:13)*dt}
- const drag=onGround?(sliding?.994:.91):.998;velocity.x*=Math.pow(drag,dt*60);velocity.z*=Math.pow(drag,dt*60);
- const max=sliding?34:sprint?23:15,hs=Math.hypot(velocity.x,velocity.z);if(hs>max){velocity.x*=max/hs;velocity.z*=max/hs}
+ const drag=onGround?(sliding?.996:.91):.998;velocity.x*=Math.pow(drag,dt*60);velocity.z*=Math.pow(drag,dt*60);
+ const max=onIce?39:sliding?34:sprint?23:15,hs=Math.hypot(velocity.x,velocity.z);if(hs>max){velocity.x*=max/hs;velocity.z*=max/hs}
  if(jumpHold&&onGround){velocity.y=sliding?13:15.5;onGround=false;jumpHold=false;sound(235,.09,'sine',.018)}
  if(dashTime>0)dashTime=Math.max(0,dashTime-dt);
  velocity.y-=25*dt;player.position.addScaledVector(velocity,dt);
@@ -98,7 +105,7 @@ function update(dt){
  if(clock.elapsedTime-lastDamageAt>2.5&&hp<100)hp=Math.min(100,hp+17*dt);
  gray=Math.max(0,gray-dt*(clock.elapsedTime-lastDamageAt>1?.42:.08));damageFlash=Math.max(0,damageFlash-dt);
  $('fade').style.opacity=String(Math.min(.78,gray*.85+damageFlash*.22));$('healthfill').style.width=hp+'%';
- $('speed').textContent='SPEED '+Math.round(Math.hypot(velocity.x,velocity.z)*3.6)+' KM/H';$('alt').textContent='ALT '+Math.max(0,Math.round(player.position.y))+' M';$('surface').textContent='SURFACE '+(sliding?'SLIDE':'ROCK');
+ $('speed').textContent='SPEED '+Math.round(Math.hypot(velocity.x,velocity.z)*3.6)+' KM/H';$('alt').textContent='ALT '+Math.max(0,Math.round(player.position.y))+' M';$('surface').textContent='SURFACE '+(onIce?'ICE':sliding?'SLIDE':'ROCK');
  camera.position.copy(player.position);camera.position.y+=.45;camera.rotation.order='YXZ';camera.rotation.set(pitch,yaw,0);
 }
 function resize(){if(!camera)return;camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderTarget.setSize(Math.max(320,Math.floor(innerWidth*.62)),Math.max(200,Math.floor(innerHeight*.62)))}
