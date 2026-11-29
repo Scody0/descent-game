@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 <title>DESCENT — Level Editor</title>
 <style>
 :root{color-scheme:dark;--bg:#0b0e10;--panel:#111719;--panel2:#171f21;--line:#293536;--muted:#82918d;--text:#e7eeeb;--accent:#b9d1c8;--green:#8cb7a5}
@@ -186,15 +187,28 @@ function createVisual(o){
  mesh.rotation.set(THREE.MathUtils.degToRad(o.rotation?.x||0),THREE.MathUtils.degToRad(o.rotation?.y||0),THREE.MathUtils.degToRad(o.rotation?.z||0));
  mesh.scale.set(o.size.x,o.size.y,o.size.z);
  mesh.castShadow=true;mesh.receiveShadow=true;mesh.userData.entityId=o.id;
- if(o.geometry==='ramp'){mesh.rotation.x+=-Math.atan2(o.size.y,o.size.z)*.5;}
+ if(o.geometry==='ramp'){mesh.rotation.x+=-Math.atan2(o.size.y,o.size.z);}
  scene.add(mesh);return mesh;
+}
+function makeLightEntity(o){
+ const helper=new THREE.Group();helper.position.set(o.position.x,o.position.y,o.position.z);helper.userData.entityId=o.id;
+ const bulb=new THREE.Mesh(new THREE.SphereGeometry(.22,16,12),new THREE.MeshBasicMaterial({color:o.color||'#d5e8df'}));helper.add(bulb);
+ let light;
+ if(o.lightType==='point')light=new THREE.PointLight(o.color||'#d5e8df',o.intensity??18,o.distance??28,2);
+ else if(o.lightType==='spot')light=new THREE.SpotLight(o.color||'#d5e8df',o.intensity??18,o.distance??28,THREE.MathUtils.degToRad(o.angle??38),.45,2);
+ else light=new THREE.DirectionalLight(o.color||'#d5e8df',o.intensity??2);
+ light.castShadow=!!o.castShadow;
+ if(light.castShadow)light.shadow.mapSize.set(1024,1024);
+ helper.add(light);
+ if(light.isSpotLight||light.isDirectionalLight){light.target.position.set(0,-5,-2);helper.add(light.target);}
+ scene.add(helper);return {...o,mesh:helper,light};
 }
 function addEntity(kind){
  const id='obj_'+(idCounter++);
  if(kind==='spawn'){
   if(spawnHelper)scene.remove(spawnHelper);
   spawn={position:{x:0,y:1,z:0},rotation:0};
-  spawnHelper=new THREE.Group();spawnHelper.position.set(0,1,0);
+  spawnHelper=new THREE.Group();spawnHelper.position.set(0,1,0);spawnHelper.userData.entityId='spawn';
   const ball=new THREE.Mesh(new THREE.SphereGeometry(.32,20,16),new THREE.MeshBasicMaterial({color:0x7de0b4}));
   const arrow=new THREE.ArrowHelper(new THREE.Vector3(0,0,-1),new THREE.Vector3(0,0,0),2,0x7de0b4,.55,.3);
   spawnHelper.add(ball,arrow);scene.add(spawnHelper);
@@ -202,11 +216,7 @@ function addEntity(kind){
  }
  if(['point','spot','directional'].includes(kind)){
   const o={id,kind:'light',lightType:kind,name:kind.toUpperCase()+' Light',position:{x:0,y:6,z:0},rotation:{x:0,y:0,z:0},color:'#d5e8df',intensity:kind==='directional'?2:18,distance:kind==='directional'?0:28,angle:38,castShadow:false};
-  const helper=new THREE.Group();helper.position.set(0,6,0);
-  const bulb=new THREE.Mesh(new THREE.SphereGeometry(.22,16,12),new THREE.MeshBasicMaterial({color:o.color}));
-  helper.add(bulb);const light=kind==='point'?new THREE.PointLight(o.color,o.intensity,o.distance,2):kind==='spot'?new THREE.SpotLight(o.color,o.intensity,o.distance,THREE.MathUtils.degToRad(o.angle),.45,2):new THREE.DirectionalLight(o.color,o.intensity);
-  light.position.set(0,0,0);if(kind==='spot')light.target.position.set(0,-5,-2);helper.add(light);if(kind==='spot')helper.add(light.target);if(o.castShadow){light.castShadow=true;}
-  scene.add(helper);const e={...o,mesh:helper,light};entities.set(id,e);selectEntity(id);renderHierarchy();return;
+  const e=makeLightEntity(o);entities.set(id,e);selectEntity(id);renderHierarchy();return;
  }
  if(kind==='trigger'){
   const o={id,kind:'trigger',triggerType:'finish',name:'Trigger '+idCounter,position:{x:0,y:1,z:0},rotation:{x:0,y:0,z:0},size:{x:3,y:2,z:3},value:''};
@@ -248,7 +258,7 @@ function fillInspector(){
  if(!selected)return;
  const e=selected;
  $('pName').value=e.name;
- $('commonProps').classList.toggle('hidden',e.kind==='spawn');
+ $('commonProps').classList.toggle('hidden',false);
  $('meshProps').classList.toggle('hidden',e.kind!=='mesh');
  $('lightProps').classList.toggle('hidden',e.kind!=='light');
  $('triggerProps').classList.toggle('hidden',e.kind!=='trigger');
@@ -300,7 +310,7 @@ function duplicateSelected(){
 function makeFromJSON(o){
  if(o.kind==='mesh'){const mesh=createVisual(o);return {...o,mesh};}
  if(o.kind==='trigger'){const mesh=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshBasicMaterial({color:0x52d8a1,wireframe:true,transparent:true,opacity:.8}));mesh.position.set(o.position.x,o.position.y,o.position.z);mesh.rotation.set(THREE.MathUtils.degToRad(o.rotation.x),THREE.MathUtils.degToRad(o.rotation.y),THREE.MathUtils.degToRad(o.rotation.z));mesh.scale.set(o.size.x,o.size.y,o.size.z);mesh.userData.entityId=o.id;scene.add(mesh);return {...o,mesh};}
- if(o.kind==='light'){addEntity(o.lightType);const e=Array.from(entities.values()).at(-1);entities.delete(e.id);Object.assign(e,o);e.mesh.position.set(o.position.x,o.position.y,o.position.z);e.light.color.set(o.color);e.light.intensity=o.intensity;return e;}
+ if(o.kind==='light')return makeLightEntity(o);
 }
 function serialiseEntity(e){
  const out={};for(const k of Object.keys(e)){if(k==='mesh'||k==='light')continue;out[k]=e[k];}
@@ -326,9 +336,9 @@ function loadLevel(data){
  $('fogColor').value=data.environment?.fogColor||'#101719';$('fogDensity').value=data.environment?.fogDensity??.009;$('ambient').value=data.environment?.ambient??.45;
  scene.fog.color.set($('fogColor').value);scene.fog.density=+$('fogDensity').value;
  scene.children.filter(o=>o.isHemisphereLight).forEach(o=>o.intensity=+$('ambient').value);
- const s=spawn.position||{x:0,y:1,z:0};spawnHelper=new THREE.Group();spawnHelper.position.set(s.x,s.y,s.z);
+ const s=spawn.position||{x:0,y:1,z:0};spawnHelper=new THREE.Group();spawnHelper.position.set(s.x,s.y,s.z);spawnHelper.userData.entityId='spawn';
  spawnHelper.add(new THREE.Mesh(new THREE.SphereGeometry(.32,20,16),new THREE.MeshBasicMaterial({color:0x7de0b4})));
- spawnHelper.add(new THREE.ArrowHelper(new THREE.Vector3(0,0,-1),new THREE.Vector3(0,0,0),2,0x7de0b4,.55,.3));scene.add(spawnHelper);
+ spawnHelper.add(new THREE.ArrowHelper(new THREE.Vector3(0,0,-1),new THREE.Vector3(0,0,0),2,0x7de0b4,.55,.3));scene.add(spawnHelper);entities.set('spawn',{id:'spawn',kind:'spawn',name:'Player Spawn',mesh:spawnHelper});
  [...data.objects,...data.lights,...data.triggers].forEach(o=>{const e=makeFromJSON(o);if(e){entities.set(e.id,e);const n=+(e.id.match(/\\d+/)?.[0]||0);idCounter=Math.max(idCounter,n+1);}});
  selectEntity(null);renderHierarchy();toast('JSON загружен: '+entities.size+' элементов');
 }
