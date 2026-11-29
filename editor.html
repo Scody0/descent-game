@@ -191,7 +191,7 @@ function createVisual(o){
  scene.add(mesh);return mesh;
 }
 function makeLightEntity(o){
- const helper=new THREE.Group();helper.position.set(o.position.x,o.position.y,o.position.z);helper.userData.entityId=o.id;
+ const helper=new THREE.Group();helper.position.set(o.position.x,o.position.y,o.position.z);helper.rotation.set(THREE.MathUtils.degToRad(o.rotation?.x||0),THREE.MathUtils.degToRad(o.rotation?.y||0),THREE.MathUtils.degToRad(o.rotation?.z||0));helper.userData.entityId=o.id;
  const bulb=new THREE.Mesh(new THREE.SphereGeometry(.22,16,12),new THREE.MeshBasicMaterial({color:o.color||'#d5e8df'}));helper.add(bulb);
  let light;
  if(o.lightType==='point')light=new THREE.PointLight(o.color||'#d5e8df',o.intensity??18,o.distance??28,2);
@@ -336,7 +336,7 @@ function loadLevel(data){
  $('fogColor').value=data.environment?.fogColor||'#101719';$('fogDensity').value=data.environment?.fogDensity??.009;$('ambient').value=data.environment?.ambient??.45;
  scene.fog.color.set($('fogColor').value);scene.fog.density=+$('fogDensity').value;
  scene.children.filter(o=>o.isHemisphereLight).forEach(o=>o.intensity=+$('ambient').value);
- const s=spawn.position||{x:0,y:1,z:0};spawnHelper=new THREE.Group();spawnHelper.position.set(s.x,s.y,s.z);spawnHelper.userData.entityId='spawn';
+ const s=spawn.position||{x:0,y:1,z:0};spawnHelper=new THREE.Group();spawnHelper.position.set(s.x,s.y,s.z);spawnHelper.rotation.y=THREE.MathUtils.degToRad(spawn.rotation||0);spawnHelper.userData.entityId='spawn';
  spawnHelper.add(new THREE.Mesh(new THREE.SphereGeometry(.32,20,16),new THREE.MeshBasicMaterial({color:0x7de0b4})));
  spawnHelper.add(new THREE.ArrowHelper(new THREE.Vector3(0,0,-1),new THREE.Vector3(0,0,0),2,0x7de0b4,.55,.3));scene.add(spawnHelper);entities.set('spawn',{id:'spawn',kind:'spawn',name:'Player Spawn',mesh:spawnHelper});
  [...data.objects,...data.lights,...data.triggers].forEach(o=>{const e=makeFromJSON(o);if(e){entities.set(e.id,e);const n=+(e.id.match(/\\d+/)?.[0]||0);idCounter=Math.max(idCounter,n+1);}});
