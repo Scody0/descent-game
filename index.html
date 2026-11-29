@@ -37,7 +37,9 @@ function init(){
  postScene=new THREE.Scene();postCamera=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
  postMaterial=new THREE.ShaderMaterial({uniforms:{tDiffuse:{value:renderTarget.texture},ditherStrength:{value:.72}},vertexShader:'varying vec2 vUv; void main(){vUv=uv;gl_Position=vec4(position,1.0);}',fragmentShader:`uniform sampler2D tDiffuse;uniform float ditherStrength;varying vec2 vUv;
  float bayer(vec2 p){int x=int(mod(p.x,4.0));int y=int(mod(p.y,4.0));int i=x+y*4;float a[16];a[0]=0.0;a[1]=8.0;a[2]=2.0;a[3]=10.0;a[4]=12.0;a[5]=4.0;a[6]=14.0;a[7]=6.0;a[8]=3.0;a[9]=11.0;a[10]=1.0;a[11]=9.0;a[12]=15.0;a[13]=7.0;a[14]=13.0;a[15]=5.0;return a[i]/16.0-0.5;}
- void main(){vec3 c=texture2D(tDiffuse,vUv).rgb;float d=bayer(gl_FragCoord.xy)*ditherStrength/31.0;c=clamp(floor(c*31.0+d*31.0+0.5)/31.0,0.0,1.0);gl_FragColor=vec4(c,1.0);#include <tonemapping_fragment>\n#include <colorspace_fragment>}`,toneMapped:false});
+ void main(){vec3 c=texture2D(tDiffuse,vUv).rgb;float d=bayer(gl_FragCoord.xy)*ditherStrength/31.0;c=clamp(floor(c*31.0+d*31.0+0.5)/31.0,0.0,1.0);gl_FragColor=vec4(c,1.0);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>}`,toneMapped:false});
  postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),postMaterial));
  scene.add(new THREE.HemisphereLight(0xc8e0e5,0x343c31,1.45));const sun=new THREE.DirectionalLight(0xffe3bd,2.5);sun.position.set(-80,130,-40);scene.add(sun);
  const geo=new THREE.PlaneGeometry(WORLD,WORLD,150,150);geo.rotateX(-Math.PI/2);const p=geo.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i);p.setY(i,heightAt(x,z));}geo.computeVertexNormals();
