@@ -251,7 +251,8 @@ function syncEntityFromMesh(e){
  const m=e.mesh;
  if(e.kind==='spawn'){spawn.position={x:m.position.x,y:m.position.y,z:m.position.z};spawn.rotation=THREE.MathUtils.radToDeg(m.rotation.y);return;}
  e.position={x:m.position.x,y:m.position.y,z:m.position.z};
- e.rotation={x:THREE.MathUtils.radToDeg(m.rotation.x),y:THREE.MathUtils.radToDeg(m.rotation.y),z:THREE.MathUtils.radToDeg(m.rotation.z)};
+ const rampBase=e.kind==='mesh'&&e.geometry==='ramp'?-Math.atan2(e.size.y,e.size.z):0;
+ e.rotation={x:THREE.MathUtils.radToDeg(m.rotation.x-rampBase),y:THREE.MathUtils.radToDeg(m.rotation.y),z:THREE.MathUtils.radToDeg(m.rotation.z)};
  if(e.kind==='mesh'||e.kind==='trigger')e.size={x:m.scale.x,y:m.scale.y,z:m.scale.z};
 }
 function fillInspector(){
@@ -284,6 +285,7 @@ function applyInspector(){
  if(e.kind==='mesh'){
   e.size={x:Math.max(.1,+$('sx').value||1),y:Math.max(.1,+$('sy').value||1),z:Math.max(.1,+$('sz').value||1)};
   e.mesh.scale.set(e.size.x,e.size.y,e.size.z);
+  if(e.geometry==='ramp')e.mesh.rotation.x=THREE.MathUtils.degToRad(e.rotation.x)-Math.atan2(e.size.y,e.size.z);
   e.material=$('material').value;e.color=$('color').value;e.roughness=+$('roughness').value;e.metalness=+$('metalness').value;e.collision=$('collision').checked;e.walkable=$('walkable').checked;
   e.mesh.material.dispose();e.mesh.material=makeMaterial(e);
  }
