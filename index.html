@@ -708,7 +708,7 @@ function update(dt){
       trigger.box.makeEmpty();
     }
     if(trigger.type==='teleport'){
-      const target=String(trigger.value||'').split(/[\\s,;]+/).map(Number);
+      const target=String(trigger.value||'').split(/[\s,;]+/).map(Number);
       if(target.length>=3&&target.slice(0,3).every(Number.isFinite)){player.position.set(target[0],target[1],target[2]);velocity.set(0,0,0);onGround=false;}
       trigger.box.makeEmpty();
     }
